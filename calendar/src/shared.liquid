@@ -1,0 +1,257 @@
+{%- comment -%}
+Calendar: today's events from the calendar links in the plugin's settings, polled by LaraPaper and shaped by
+src/transform.js (one LaraPaper plugin per device). Variables: title, heading (Tue, Dec 22), date, short_date,
+updated, all_day [{t, c, l, d}], events [{t, c, l, d, ps and pe (the start and end pills: 09:30, or … past midnight), r,
+s, e, span, st: past, now, next or later}], count, left, upcoming, calendars (names), failed.
+
+Drawn like TRMNL's own calendar plugins: in a wide box their CalDAV agenda (a day band, then a row per event: a dark
+start-time pill, the title with its notes beside it in small type, the end-time pill at the right; all-day events
+with a # pill); in a narrow box (the half vertical view, a quadrant, the X's narrow remix sections) their list items
+(a dithered index bar, the title, the notes, and a black "start - end" pill under them). Past events are gray with
+outlined pills. With more than one calendar, an event's notes start with its calendar's name. The rows that fit are
+measured in the browser that draws the screen (cal_fit): past events go first, then the latest ones (all-day events, at the top, always stay), with
+"N earlier" and "+N more" lines.
+{%- endcomment -%}
+{%- assign multi = false -%}
+{%- if calendars and calendars.size > 1 -%}{%- assign multi = true -%}{%- endif -%}
+{%- assign has_data = false -%}
+{%- if date -%}{%- assign has_data = true -%}{%- endif -%}
+
+{%- capture cal_style -%}
+<style>
+  .cal { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 6px; min-height: 0;
+    container-type: size; container-name: cal; }
+  .screen--lg .cal { gap: 10px; }
+  /* The day band: the date on a dithered rule, as TRMNL's agenda. */
+  .cal-day { flex: none; display: flex; justify-content: center; align-items: center; min-height: 1.6em;
+    background-image: radial-gradient(#000 0.7px, transparent 0.8px); background-size: 3px 3px; border-radius: 4px; }
+  .cal-day > span { background: #fff; padding: 0 10px; }
+  .cal-list { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
+  .screen--lg .cal-list { gap: 12px; }
+  .cal-row { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px;
+    align-items: center; min-width: 0; }
+  .screen--lg .cal-row { column-gap: 20px; }
+  .cal-pill { display: inline-block; min-width: 3.6em; box-sizing: border-box; padding: 1px 6px; text-align: center;
+    border: 2px solid #000; border-radius: 6px; background: #000; color: #fff !important;
+    font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .screen--lg .cal-pill { padding: 2px 10px; border-width: 3px; border-radius: 10px; }
+  .cal-pill:empty { visibility: hidden; }
+  .cal-pill--allday { white-space: nowrap; }
+  .cal-main { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; }
+  .cal-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .cal-notes { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .cal-range, .cal-bar { display: none; }
+  .cal-row--past .cal-pill { background: #fff; color: #555 !important; border-color: #555; }
+  .cal-row--past .cal-title, .cal-row--past .cal-notes { color: #555 !important; }
+  /* Struck through as well as gray: a 1-bit render turns the gray black (LaraPaper's, 2026-12-22). */
+  .cal-row--past .cal-title { text-decoration: line-through; }
+  .cal-line { flex: none; }
+  /* Time switched off in the settings: no pills. */
+  .cal--notime .cal-pill { display: none !important; }
+  .cal--notime .cal-row { grid-template-columns: minmax(0, 1fr); }
+  .cal--notime .cal-row > .cal-bar { display: none !important; }
+  /* A 1-bit screen dithers gray small type into dots: past rows keep black type there (struck through). */
+  .screen--1bit .cal-row--past .cal-title, .screen--1bit .cal-row--past .cal-notes { color: #000 !important; }
+  .screen--1bit .cal-row--past .cal-pill { color: #000 !important; border-color: #000; }
+  .cal-empty { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+  /* A narrow box: TRMNL's list items. */
+  @container cal (max-width: 460px) {
+    .cal-row { grid-template-columns: 14px minmax(0, 1fr); column-gap: 8px; align-items: stretch; }
+    .cal-row > .cal-pill { display: none; }
+    .cal-bar { display: flex; align-items: center; justify-content: center; background-image: radial-gradient(#000 0.7px, transparent 0.8px);
+      background-size: 3px 3px; border-radius: 3px; }
+    .cal-bar > span { background: #fff; line-height: 1; padding: 1px 0; }
+    .cal-stack { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+    .cal-main { display: block; }
+    .cal-title { display: block; }
+    .cal-notes { display: block; }
+    .cal-range { display: inline-block; align-self: flex-start; min-width: 0; margin-top: 2px; }
+  }
+  @container cal (max-width: 700px) {  /* the X's larger type: the same at a wider box */
+    .screen--lg .cal-row { grid-template-columns: 20px minmax(0, 1fr); column-gap: 12px; align-items: stretch; }
+    .screen--lg .cal-row > .cal-pill { display: none; }
+    .screen--lg .cal-bar { display: flex; align-items: center; justify-content: center; background-image: radial-gradient(#000 0.9px, transparent 1px);
+      background-size: 4px 4px; border-radius: 4px; }
+    .screen--lg .cal-bar > span { background: #fff; line-height: 1; padding: 2px 0; }
+    .screen--lg .cal-stack { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+    .screen--lg .cal-main, .screen--lg .cal-title, .screen--lg .cal-notes { display: block; }
+    .screen--lg .cal-range { display: inline-block; align-self: flex-start; min-width: 0; margin-top: 4px; }
+  }
+  /* All-day rows are one line in every box: the # pill and the title. */
+  .cal .cal-row.cal-row--allday { grid-template-columns: auto minmax(0, 1fr) !important; align-items: center !important; }
+  .cal .cal-row.cal-row--allday > .cal-pill:first-child { display: inline-block !important; }
+  .cal .cal-row.cal-row--allday > .cal-pill:last-child, .cal .cal-row--allday .cal-bar,
+  .cal .cal-row--allday .cal-range { display: none !important; }
+  @container cal (max-width: 460px) { .cal .cal-row--allday .cal-notes { display: none !important; } }
+  @container cal (max-width: 700px) { .screen--lg .cal .cal-row--allday .cal-notes { display: none !important; } }
+  /* A short box (below 300 px): one line a row (the start pill and the title), no notes, no day band (the title bar
+     has the date). */
+  @container cal (max-height: 300px) {
+    .cal-day { display: none !important; }
+    .cal-notes { display: none !important; }
+    .cal .cal-row.cal-row { grid-template-columns: auto minmax(0, 1fr) !important; align-items: center !important; }
+    .cal .cal-row.cal-row > .cal-pill:first-child { display: inline-block !important; }
+    .cal .cal-row.cal-row > .cal-pill:last-child, .cal .cal-row .cal-bar, .cal .cal-row .cal-range { display: none !important; }
+  }
+  @container cal (max-height: 230px) {
+    .cal-notes { display: none !important; }
+    .cal-earlier { display: none !important; }
+  }
+</style>
+{%- endcapture -%}
+
+{%- capture cal_body -%}
+{%- if has_data == false -%}
+<div class="cal">
+  <div class="cal-empty">
+    <span class="title title--large">Waiting for the calendar</span>
+    <span class="label label--large label--gray 1bit:text--black">LaraPaper reads the calendar links within 15 minutes.</span>
+  </div>
+</div>
+{%- elsif calendars.size == 0 -%}
+<div class="cal">
+  <div class="cal-empty">
+    <span class="title title--large">No calendar links</span>
+    <span class="label label--large">Add them in the plugin's settings, one per line.</span>
+  </div>
+</div>
+{%- elsif count == 0 -%}
+<div class="cal{% if show_time == false %} cal--notime{% endif %}">
+  <div class="cal-day"><span class="label lg:label--large text--bold">{{ heading | default: short_date }}</span></div>
+  <div class="cal-empty">
+    <span class="title title--large lg:title--xlarge">No events today</span>
+  </div>
+</div>
+{%- else -%}
+<div class="cal{% if show_time == false %} cal--notime{% endif %}">
+  <div class="cal-day"><span class="label lg:label--large text--bold">{{ heading | default: short_date }}</span></div>
+  <div class="cal-list">
+    <span class="cal-earlier cal-line label label--small lg:label--base label--gray 1bit:text--black" style="display:none"></span>
+    {%- assign index = 0 -%}
+    {%- for item in all_day -%}
+    {%- assign index = index | plus: 1 -%}
+    <div class="cal-row cal-row--allday" data-st="allday">
+      <span class="cal-pill cal-pill--allday label lg:label--large text--bold">ALL DAY</span>
+      <span class="cal-bar"><span class="label label--small">{{ index }}</span></span>
+      <span class="cal-stack">
+        <span class="cal-main"><span class="cal-title title lg:title--large">{{ item.t }}</span>{% if item.n != blank %}<span class="cal-notes description lg:description--large">{{ item.n }}</span>{% endif %}</span>
+        <span class="cal-range cal-pill label label--small lg:label--base text--bold">All day</span>
+      </span>
+      <span class="cal-pill"></span>
+    </div>
+    {%- endfor -%}
+    {%- for item in events -%}
+    {%- assign index = index | plus: 1 -%}
+    <div class="cal-row cal-row--{{ item.st }}" data-st="{{ item.st }}">
+      <span class="cal-pill label lg:label--large text--bold">{{ item.ps }}</span>
+      <span class="cal-bar"><span class="label label--small">{{ index }}</span></span>
+      <span class="cal-stack">
+        <span class="cal-main"><span class="cal-title title lg:title--large">{{ item.t }}</span>{% if item.n != blank %}<span class="cal-notes description lg:description--large">{{ item.n }}</span>{% endif %}</span>
+        <span class="cal-range cal-pill label label--small lg:label--base text--bold">{{ item.ps }}{% if item.pe != "" %} - {{ item.pe }}{% endif %}</span>
+      </span>
+      <span class="cal-pill label lg:label--large text--bold">{{ item.pe }}</span>
+    </div>
+    {%- endfor -%}
+    {%- if left == 0 and events.size > 0 -%}
+    <span class="cal-line title title--small lg:title--base">Nothing else today</span>
+    {%- endif -%}
+    <span class="cal-more cal-line label label--small lg:label--base text--bold" style="display:none"></span>
+  </div>
+</div>
+{%- endif -%}
+{%- endcapture -%}
+
+{%- comment -%} Hides the rows that do not fit: past ones first (from the earliest), then the latest; never the event
+under way or the next unless one of them is all that fits. Keeps 4 px under the last row: the layouts are checked in
+LaraPaper itself, the renderer the devices get (2026-12-23). {%- endcomment -%}
+{%- capture cal_fit -%}
+<script>
+(function () {
+  function fit() { document.querySelectorAll('.cal-list').forEach(function (list) {
+    var rows = Array.prototype.slice.call(list.querySelectorAll('.cal-row'));
+    var earlier = list.querySelector('.cal-earlier'), more = list.querySelector('.cal-more');
+    var hiddenPast = 0, hiddenLater = 0, guard = 0;
+    rows.forEach(function (r) { r.style.display = ''; });  /* again from the start: run once now and once loaded */
+    earlier.style.display = 'none'; more.style.display = 'none';
+    function over() {
+      var low = 0, shown = 0;
+      Array.prototype.forEach.call(list.children, function (k) { if (k.style.display !== 'none' && k.offsetHeight) { shown++; low = Math.max(low, k.getBoundingClientRect().bottom); } });
+      var box = list.getBoundingClientRect(), scale = list.offsetHeight ? box.height / list.offsetHeight : 1;
+      var limit = box.bottom - 4 * scale;
+      return low > limit;
+    }
+    function visible(state) { return rows.filter(function (r) { return r.dataset.st === state && r.style.display !== 'none'; }); }
+    function update() {
+      earlier.textContent = hiddenPast + ' earlier';
+      earlier.style.display = hiddenPast ? '' : 'none';
+      more.textContent = '+' + hiddenLater + ' more';
+      more.style.display = hiddenLater ? '' : 'none';
+    }
+    while (over() && guard++ < 200) {
+      var past = visible('past');
+      if (past.length) { past[0].style.display = 'none'; hiddenPast++; update(); continue; }
+      var later = visible('later');
+      if (later.length) { later[later.length - 1].style.display = 'none'; hiddenLater++; update(); continue; }
+      var soon = rows.filter(function (r) { return (r.dataset.st === 'now' || r.dataset.st === 'next') && r.style.display !== 'none'; });
+      if (soon.length > 1) { soon[soon.length - 1].style.display = 'none'; hiddenLater++; update(); continue; }
+      break;
+    }
+    list.dataset.fit = 'done';
+  }); }
+  window.calFit = fit;  /* for the layout tests, which resize the view */
+  fit();
+  window.addEventListener('load', fit);
+})();
+</script>
+{%- endcapture -%}
+
+{% template title_bar %}
+<div class="title_bar">
+  <svg class="image" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" style="fill:none;stroke:#000;stroke-width:2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+  <span class="title">{{ title | default: "Calendar" }}</span>
+  <span class="instance">{{ short_date }}{% if failed.size > 0 %} · {{ failed | join: ", " }} unavailable{% endif %}{% if updated %} · {{ updated }}{% endif %}</span>
+</div>
+{% endtemplate %}
+{%- comment -%}
+The X under LaraPaper: TRMNL's own servers mark the X's screen `screen--lg`, which the X rules here and the framework's
+`lg:` classes need; LaraPaper marks it only `screen--v2`. This adds the class on the X when its scale is regular or
+smaller (set in LaraPaper's device settings), as TRMNL draws it; at LaraPaper's default (xxlarge) the text is already
+larger and the X rules would overflow, so nothing changes there. The same in every plugin's shared.liquid.
+{%- endcomment -%}
+<script data-lp-lg-shim>(function () { var s = (document.currentScript && document.currentScript.closest('.screen')) || document.querySelector('.screen');
+  if (s && s.classList.contains('screen--v2') && !/\bscreen--scale-(large|xlarge|xxlarge)\b/.test(s.className)) s.classList.add('screen--lg'); })();</script>
+{%- comment -%} The full layout, shown by full.liquid and by the Frame's split views. {%- endcomment -%}
+{%- capture lp_full -%}
+{%- comment -%} The full view: the same agenda as every view, in this view's box (shared.liquid). {%- endcomment -%}
+{{ cal_style }}
+<div class="layout layout--col layout--top layout--stretch-x">
+  {{ cal_body }}
+</div>
+{% unless hide_title_bar %}{% render 'title_bar', title: title, short_date: short_date, failed: failed, updated: updated %}{% endunless %}
+{{ cal_fit }}
+{%- endcapture -%}
+{%- comment -%}
+The Frame's split views: a half or a quarter of its 2560 by 1440 has about as many pixels as a whole OG or X, so each
+shows the plugin's full layout (lp_full, which full.liquid shows on every other screen), drawn as an X screen
+(screen--v2 screen--lg, at least 1040 by 780, in the slot's shape) in an iframe, zoomed to fill the slot. An iframe,
+not a nested screen: the framework's rules for the slot (its layout's height and padding, its small title bar) reached
+into a nested screen, and LaraPaper strips a view class out of plugin markup. The same in every
+plugin's shared.liquid.
+{%- endcomment -%}
+{%- capture lp_frame_split -%}
+<style>
+  .view:has(> .lp-fs) { position: relative; }
+  .lp-fs { position: absolute; inset: 0; overflow: hidden; }
+  .lp-fs > iframe { position: absolute; top: 0; left: 0; border: 0; margin: 0; padding: 0; background: #fff; }
+</style>
+<div class="lp-fs"><template>{{ lp_full }}{{ lp_full_title }}</template><script>(function () {
+  var host = document.currentScript.parentNode, tpl = host.querySelector('template'), r = host.getBoundingClientRect();
+  var z = Math.min(r.width / 1040, r.height / 780), w = Math.round(r.width / z), h = Math.round(r.height / z);
+  var head = Array.prototype.map.call(document.querySelectorAll('head link[rel="stylesheet"], head script[src]'), function (e) { return e.outerHTML; }).join('');
+  var vars = '--screen-w:' + w + 'px;--screen-h:' + h + 'px;--full-w:' + w + 'px;--full-h:' + h + 'px;--pixel-ratio:1;--dither-pixel-ratio:1;--device-ui-scale:1.0;--gap-scale:1.0';
+  var f = document.createElement('iframe');
+  f.setAttribute('scrolling', 'no'); f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.zoom = z;
+  f.srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8">' + head + '<style>html,body{margin:0;background:#fff}</style></head><body class="environment trmnl">'
+    + '<div class="screen screen--v2 screen--lg screen--4bit" style="' + vars + '"><div class="vi' + 'ew vi' + 'ew--full">' + tpl.innerHTML + '</div></div></body></html>';
+  host.appendChild(f); })();</script></div>
+{%- endcapture -%}

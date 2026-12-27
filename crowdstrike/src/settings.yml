@@ -1,0 +1,45 @@
+---
+strategy: static
+no_screen_padding: 'no'
+dark_mode: 'no'
+# Nothing is posted or polled: transform.js reads the Falcon API on each refresh (LaraPaper's transforms).
+static_data: '{}'
+polling_verb: get
+framework_version: 3.4.3
+serverless_language: js
+refresh_interval_floor: '10'
+polling_url: ''
+polling_headers: ''
+polling_body: ''
+oauth_enabled: 'false'
+oauth_pkce_enabled: 'no'
+name: CrowdStrike Status
+description: Falcon hosts, sensors and alerts
+refresh_interval: 15
+custom_fields:
+- keyname: about
+  field_type: author_bio
+  name: About
+  description: CrowdStrike Falcon at a glance, read straight from the Falcon API on each refresh by the plugin's
+    transform (LaraPaper with transforms turned on, TRANSFORM_PROVIDER). One column per host (at most four), with its
+    online state, last check-in, sensor build and whether it is on its update policy's target, prevention settings
+    on, uninstall protection, and alerts; open alerts and sensor problems in a black box. Nothing is changed.
+- keyname: client_id
+  field_type: string
+  name: API client ID
+  description: In the Falcon console, Support and resources, API clients and keys, add a client with Read on Hosts,
+    Alerts, Prevention policies, Sensor update policies and On-demand scans (ODS), and nothing else.
+- keyname: client_secret
+  field_type: password
+  name: API client secret
+  description: Shown once when the client is made. Read-only scopes keep it from changing anything.
+- keyname: cloud
+  field_type: select
+  name: Falcon cloud
+  description: The cloud the console's address shows (falcon.us-2.crowdstrike.com is US-2).
+  options:
+  - US-1: us-1
+  - US-2: us-2
+  - EU-1: eu-1
+  - US-GOV-1: us-gov-1
+  default: us-1

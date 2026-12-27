@@ -1,0 +1,128 @@
+{%- comment -%}
+Text: the plugin's Text setting (content) as Markdown, converted by LaraPaper's
+markdown_to_html filter (CommonMark; HTML tags are removed). Every view places the same block (tx_view) in its own
+box. Text size Fit (the default) draws it as large as the box allows: a script tries sizes until the text fits with
+4 px to spare under it, again once images have loaded; Small, Medium and Large are fixed. Settings
+(LaraPaper's trmnl.plugin_settings.custom_fields_values): title, text_size, alignment, vertical_alignment,
+show_title_bar.
+{%- endcomment -%}
+{%- assign tx_fields = trmnl.plugin_settings.custom_fields_values -%}
+{%- assign tx_size = tx_fields.text_size | default: "Fit" | downcase -%}
+{%- assign tx_align = tx_fields.alignment | default: "Left" | downcase -%}
+{%- assign tx_valign = tx_fields.vertical_alignment | default: "Top" | downcase -%}
+{%- assign tx_title = tx_fields.title | default: "Text" -%}
+{%- assign tx_bar = tx_fields.show_title_bar | default: "yes" -%}
+{%- assign tx_source = tx_fields.content | default: "" | strip -%}
+{%- capture tx_view -%}
+<style>
+  .tx { position: relative; width: 100%; height: 100%; overflow: hidden; color: #000; }
+  .tx-body { box-sizing: border-box; width: 100%; padding-top: 0.12em; line-height: 1.35; overflow-wrap: break-word; }
+  .tx--center .tx-body { text-align: center; }
+  .tx--right .tx-body { text-align: right; }
+  .tx--right .tx-body ul, .tx--right .tx-body ol { list-style-position: inside; padding-left: 0; }
+  .tx--right .tx-body table { margin-left: auto; }
+  .tx--right .tx-body blockquote { border-left: 0; border-right: 0.2em solid #000; padding: 0.1em 0.7em 0.1em 0; }
+  .tx--middle { display: flex; flex-direction: column; justify-content: center; }
+  .tx--small .tx-body { font-size: 16px; }
+  .tx--medium .tx-body { font-size: 22px; }
+  .tx--large .tx-body { font-size: 30px; }
+  .screen--lg .tx--small .tx-body { font-size: 22px; }
+  .screen--lg .tx--medium .tx-body { font-size: 30px; }
+  .screen--lg .tx--large .tx-body { font-size: 42px; }
+  .screen--frame .tx--small .tx-body { font-size: 32px; }
+  .screen--frame .tx--medium .tx-body { font-size: 44px; }
+  .screen--frame .tx--large .tx-body { font-size: 60px; }
+  .tx--fit .tx-body { font-size: 24px; }
+  .tx-body > :first-child { margin-top: 0 !important; }
+  .tx-body > :last-child { margin-bottom: 0 !important; }
+  .tx-body h1, .tx-body h2, .tx-body h3, .tx-body h4, .tx-body h5, .tx-body h6 { font-weight: 700; line-height: 1.3; margin: 0.6em 0 0.3em; }
+  .tx-body h1 { font-size: 1.9em; }
+  .tx-body h2 { font-size: 1.5em; }
+  .tx-body h3 { font-size: 1.25em; }
+  .tx-body h4, .tx-body h5, .tx-body h6 { font-size: 1.05em; }
+  .tx-body p { margin: 0 0 0.55em; }
+  .tx-body ul, .tx-body ol { margin: 0 0 0.55em; padding-left: 1.3em; }
+  .tx--center .tx-body ul, .tx--center .tx-body ol { list-style-position: inside; padding-left: 0; }
+  .tx-body ul { list-style: disc; }
+  .tx-body ol { list-style: decimal; }
+  .tx-body li { margin: 0.12em 0; }
+  .tx-body li > ul, .tx-body li > ol { margin: 0.12em 0 0; }
+  .tx-body strong, .tx-body b { font-weight: 700; }
+  .tx-body em, .tx-body i { font-style: italic; }
+  .tx-body del, .tx-body s { text-decoration: line-through; }
+  .tx-body u, .tx-body a { text-decoration: underline; color: inherit; }
+  .tx-body blockquote { margin: 0 0 0.55em; padding: 0.1em 0 0.1em 0.7em; border-left: 0.2em solid #000; }
+  .tx-body code { font-family: ui-monospace, Menlo, monospace; font-size: 0.9em; padding: 0 0.2em; border: 1px solid #000; border-radius: 0.2em; }
+  .tx-body pre { margin: 0 0 0.55em; padding: 0.4em 0.6em; border: 2px solid #000; border-radius: 0.3em; white-space: pre-wrap; }
+  .tx-body pre code { border: 0; padding: 0; }
+  .tx-body hr { border: 0; border-top: 2px solid #000; margin: 0.6em 0; }
+  .tx-body table { border-collapse: collapse; margin: 0 0 0.55em; }
+  .tx--center .tx-body table { margin-left: auto; margin-right: auto; }
+  .tx-body th, .tx-body td { border: 1px solid #000; padding: 0.15em 0.45em; text-align: left; }
+  .tx-body th { font-weight: 700; }
+  .tx-body img { max-width: 100%; height: auto; }
+</style>
+<div class="layout layout--col layout--top layout--stretch-x">
+  <div class="tx tx--{{ tx_size }} tx--{{ tx_align }} tx--{{ tx_valign }}">
+    <div class="tx-body">{% if tx_source == "" %}<p>Add Markdown in the plugin's Text setting.</p>{% else %}{{ tx_source | markdown_to_html }}{% endif %}</div>
+  </div>
+</div>
+{% if tx_bar != "no" %}<div class="title_bar"><span class="title">{{ tx_title }}</span></div>{% endif %}
+<script>(function () {
+  var box = document.currentScript.previousElementSibling;
+  while (box && !box.querySelector('.tx')) box = box.previousElementSibling;
+  box = box && box.querySelector('.tx');
+  if (!box) return;
+  var body = box.querySelector('.tx-body');
+
+  // Fit: the largest size (whole tenths of a pixel) at which the text fits its box, width and height, with 4 px under it.
+  if (!box.classList.contains('tx--fit')) return;
+  function fit() {
+    var room = box.clientHeight - 4, wide = box.clientWidth, lo = 6, hi = Math.max(24, box.clientHeight), best = lo;
+    if (room <= 0) return;
+    for (var n = 0; n < 16; n++) {
+      var mid = (lo + hi) / 2;
+      body.style.fontSize = mid + 'px';
+      if (body.scrollHeight <= room && body.scrollWidth <= wide) { best = mid; lo = mid; } else { hi = mid; }
+    }
+    body.style.fontSize = Math.floor(best * 10) / 10 + 'px';
+  }
+  fit();
+  window.addEventListener('load', fit);
+})();</script>
+{%- endcapture -%}
+{%- comment -%}
+The X under LaraPaper: TRMNL's own servers mark the X's screen `screen--lg`, which the X rules here and the framework's
+`lg:` classes need; LaraPaper marks it only `screen--v2`. This adds the class on the X when its scale is regular or
+smaller (set in LaraPaper's device settings), as TRMNL draws it; at LaraPaper's default (xxlarge) the text is already
+larger and the X rules would overflow, so nothing changes there. The same in every plugin's shared.liquid.
+{%- endcomment -%}
+<script data-lp-lg-shim>(function () { var s = (document.currentScript && document.currentScript.closest('.screen')) || document.querySelector('.screen');
+  if (s && s.classList.contains('screen--v2') && !/\bscreen--scale-(large|xlarge|xxlarge)\b/.test(s.className)) s.classList.add('screen--lg'); })();</script>
+{%- comment -%} The full layout, shown by full.liquid and by the Frame's split views. {%- endcomment -%}
+{%- capture lp_full -%}{{ tx_view }}{%- endcapture -%}
+{%- comment -%}
+The Frame's split views: a half or a quarter of its 2560 by 1440 has about as many pixels as a whole OG or X, so each
+shows the plugin's full layout (lp_full, which full.liquid shows on every other screen), drawn as an X screen
+(screen--v2 screen--lg, at least 1040 by 780, in the slot's shape) in an iframe, zoomed to fill the slot. An iframe,
+not a nested screen: the framework's rules for the slot (its layout's height and padding, its small title bar) reached
+into a nested screen, and LaraPaper strips a view class out of plugin markup. The same in every
+plugin's shared.liquid.
+{%- endcomment -%}
+{%- capture lp_frame_split -%}
+<style>
+  .view:has(> .lp-fs) { position: relative; }
+  .lp-fs { position: absolute; inset: 0; overflow: hidden; }
+  .lp-fs > iframe { position: absolute; top: 0; left: 0; border: 0; margin: 0; padding: 0; background: #fff; }
+</style>
+<div class="lp-fs"><template>{{ lp_full }}{{ lp_full_title }}</template><script>(function () {
+  var host = document.currentScript.parentNode, tpl = host.querySelector('template'), r = host.getBoundingClientRect();
+  var z = Math.min(r.width / 1040, r.height / 780), w = Math.round(r.width / z), h = Math.round(r.height / z);
+  var head = Array.prototype.map.call(document.querySelectorAll('head link[rel="stylesheet"], head script[src]'), function (e) { return e.outerHTML; }).join('');
+  var vars = '--screen-w:' + w + 'px;--screen-h:' + h + 'px;--full-w:' + w + 'px;--full-h:' + h + 'px;--pixel-ratio:1;--dither-pixel-ratio:1;--device-ui-scale:1.0;--gap-scale:1.0';
+  var f = document.createElement('iframe');
+  f.setAttribute('scrolling', 'no'); f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.zoom = z;
+  f.srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8">' + head + '<style>html,body{margin:0;background:#fff}</style></head><body class="environment trmnl">'
+    + '<div class="screen screen--v2 screen--lg screen--4bit" style="' + vars + '"><div class="vi' + 'ew vi' + 'ew--full">' + tpl.innerHTML + '</div></div></body></html>';
+  host.appendChild(f); })();</script></div>
+{%- endcapture -%}

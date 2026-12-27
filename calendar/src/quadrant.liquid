@@ -1,0 +1,19 @@
+{% if trmnl.device.model == 'frame' %}{{ lp_frame_split }}{% else %}
+{%- comment -%} The quadrant view: the same agenda as every view, in this view's box (shared.liquid). {%- endcomment -%}
+{{ cal_style }}
+<style>
+  /* Smaller than half the screen, read from closer (2026-12-23): rows at 85 % and one line each,
+     the start pill, the title and the notes beside it, so more of the day fits. */
+  .view--quadrant .cal-row { zoom: 0.85; }
+  .view--quadrant .cal-list { gap: 4px; }
+  .view--quadrant .cal .cal-stack { display: block !important; min-width: 0; }
+  .view--quadrant .cal .cal-main { display: flex !important; align-items: baseline; gap: 6px; white-space: nowrap; overflow: hidden; }
+  .view--quadrant .cal .cal-title { display: block !important; flex: 0 1 auto; }
+  .view--quadrant .cal .cal-row:not(.cal-row--allday) .cal-notes { display: block !important; flex: 1 1 0; }
+</style>
+<div class="layout layout--col layout--top layout--stretch-x">
+  {{ cal_body }}
+</div>
+{% unless hide_title_bar %}{% render 'title_bar', title: title, short_date: short_date, failed: failed, updated: updated %}{% endunless %}
+{{ cal_fit }}
+{% endif %}

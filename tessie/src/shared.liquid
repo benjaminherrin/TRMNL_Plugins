@@ -1,0 +1,643 @@
+{%- comment -%}
+Tessie Car Status: the values every view shows, worked out once. The polling urls (settings.yml) answer, in order:
+IDX_0 the car's state (/state), IDX_1 its location (/location), IDX_2 its last drive (/drives?limit=1, in miles),
+IDX_3 battery health for the account's cars (/battery_health). All four read the data Tessie already holds, so a
+refresh never wakes the car. Tesla's own units come back unconverted: miles, Celsius, and bar.
+Times are shown as ages (trmnl.system.timestamp_utc minus the data's own time), so no time zone is needed.
+{%- endcomment -%}
+{%- assign fields = trmnl.plugin_settings.custom_fields_values -%}
+{%- assign now = trmnl.system.timestamp_utc | default: 0 -%}
+{%- assign car = IDX_0 -%}
+{%- assign cs = car.charge_state -%}
+{%- assign vs = car.vehicle_state -%}
+{%- assign cl = car.climate_state -%}
+{%- assign has_car = false -%}
+{%- if cs.battery_level -%}{%- assign has_car = true -%}{%- endif -%}
+
+{%- comment -%} Units: the car's display settings (auto), or the installer's choice. {%- endcomment -%}
+{%- assign units = fields.units | default: "auto" -%}
+{%- assign metric = false -%}
+{%- if units == "metric" -%}{%- assign metric = true -%}
+{%- elsif units == "auto" and car.gui_settings.gui_distance_units contains "km" -%}{%- assign metric = true -%}
+{%- endif -%}
+{%- assign celsius = metric -%}
+{%- if units == "auto" and car.gui_settings.gui_temperature_units -%}
+  {%- if car.gui_settings.gui_temperature_units == "C" -%}{%- assign celsius = true -%}{%- else -%}{%- assign celsius = false -%}{%- endif -%}
+{%- endif -%}
+{%- if metric -%}{%- assign dist_factor = 1.609344 -%}{%- assign dist_unit = "km" -%}{%- assign pressure_unit = "bar" -%}
+{%- else -%}{%- assign dist_factor = 1.0 -%}{%- assign dist_unit = "mi" -%}{%- assign pressure_unit = "psi" -%}{%- endif -%}
+
+{% template ago %}{%- if seconds < 90 -%}just now{%- elsif seconds < 3600 -%}{{ seconds | divided_by: 60 }}m ago{%- elsif seconds < 86400 -%}{{ seconds | divided_by: 3600 }}h ago{%- else -%}{{ seconds | divided_by: 86400 }}d ago{%- endif -%}{% endtemplate %}
+
+{%- comment -%} The car, its state, and how old the data is. {%- endcomment -%}
+{%- assign car_name = car.display_name | default: vs.vehicle_name | default: "My car" -%}
+{%- case car.state -%}
+  {%- when "online" -%}{%- assign car_state = "Online" -%}
+  {%- when "asleep" -%}{%- assign car_state = "Asleep" -%}
+  {%- when "offline" -%}{%- assign car_state = "Offline" -%}
+  {%- else -%}{%- assign car_state = "" -%}
+{%- endcase -%}
+{%- assign data_ago = "" -%}
+{%- if cs.timestamp and now > 0 -%}
+  {%- assign data_age = cs.timestamp | divided_by: 1000 | minus: now | abs -%}
+  {%- capture data_ago -%}{% render 'ago', seconds: data_age %}{%- endcapture -%}
+{%- endif -%}
+{%- capture status_line -%}{{ car_state }}{% if car_state != "" and data_ago != "" %} · {% endif %}{% if data_ago != "" %}updated {{ data_ago }}{% endif %}{%- endcapture -%}
+
+{%- comment -%} Battery and charging. {%- endcomment -%}
+{%- assign battery = cs.battery_level | default: 0 -%}
+{%- assign range = cs.battery_range | default: 0 | times: dist_factor | round -%}
+{%- assign limit = cs.charge_limit_soc | default: 0 -%}
+{%- assign charging = false -%}
+{%- assign plugged = true -%}
+{%- case cs.charging_state -%}
+  {%- when "Charging" -%}{%- assign charge_status = "Charging" -%}{%- assign charging = true -%}
+  {%- when "Complete" -%}{%- assign charge_status = "Charge complete" -%}
+  {%- when "Stopped" -%}{%- assign charge_status = "Plugged in, not charging" -%}
+  {%- when "Starting" -%}{%- assign charge_status = "Starting to charge" -%}
+  {%- when "NoPower" -%}{%- assign charge_status = "Plugged in, no power" -%}
+  {%- else -%}{%- assign charge_status = "Not plugged in" -%}{%- assign plugged = false -%}
+{%- endcase -%}
+{%- assign charge_detail = "" -%}
+{%- if charging -%}
+  {%- assign minutes = cs.minutes_to_full_charge | default: 0 -%}
+  {%- assign hours_left = minutes | divided_by: 60 -%}
+  {%- assign minutes_left = minutes | modulo: 60 -%}
+  {%- assign rate = cs.charge_rate | default: 0 | times: dist_factor | round -%}
+  {%- capture charge_detail -%}{{ cs.charger_power | default: 0 }} kW · +{{ rate }} {{ dist_unit }}/h{% if minutes > 0 %} · {% if hours_left > 0 %}{{ hours_left }}h {% endif %}{{ minutes_left }}m to {{ limit }}%{% endif %}{%- endcapture -%}
+  {%- comment -%} The same in parts, for rows: power and rate, and the time Tessie estimates to the limit. {%- endcomment -%}
+  {%- capture charge_power_text -%}{{ cs.charger_power | default: 0 }} kW · +{{ rate }} {{ dist_unit }}/h{%- endcapture -%}
+  {%- if minutes > 0 -%}
+    {%- capture charge_eta_text -%}{% if hours_left > 0 %}{{ hours_left }}h {% endif %}{{ minutes_left }}m{%- endcapture -%}
+    {%- capture charge_eta_name -%}TIME TO {{ limit }}%{%- endcapture -%}
+  {%- endif -%}
+{%- endif -%}
+
+{%- comment -%} Locks, Sentry, and what is open. A charge port open while plugged in is not counted. {%- endcomment -%}
+{%- assign locked = false -%}
+{%- if vs.locked == true -%}{%- assign locked = true -%}{%- endif -%}
+{%- assign sentry = false -%}
+{%- if vs.sentry_mode == true -%}{%- assign sentry = true -%}{%- endif -%}
+{%- assign open = "" -%}
+{%- if vs.df and vs.df != 0 -%}{%- assign open = open | append: "|Driver door" -%}{%- endif -%}
+{%- if vs.pf and vs.pf != 0 -%}{%- assign open = open | append: "|Passenger door" -%}{%- endif -%}
+{%- assign rear_door = false -%}
+{%- if vs.dr and vs.dr != 0 -%}{%- assign rear_door = true -%}{%- endif -%}
+{%- if vs.pr and vs.pr != 0 -%}{%- assign rear_door = true -%}{%- endif -%}
+{%- if rear_door -%}{%- assign open = open | append: "|Rear door" -%}{%- endif -%}
+{%- assign window_open = false -%}
+{%- assign window_keys = "fd_window,fp_window,rd_window,rp_window" | split: "," -%}
+{%- for key in window_keys -%}
+  {%- if vs[key] and vs[key] != 0 -%}{%- assign window_open = true -%}{%- endif -%}
+{%- endfor -%}
+{%- if window_open -%}{%- assign open = open | append: "|Window" -%}{%- endif -%}
+{%- if vs.ft and vs.ft != 0 -%}{%- assign open = open | append: "|Frunk" -%}{%- endif -%}
+{%- if vs.rt and vs.rt != 0 -%}{%- assign open = open | append: "|Trunk" -%}{%- endif -%}
+{%- if cs.charge_port_door_open == true and plugged == false -%}{%- assign open = open | append: "|Charge port" -%}{%- endif -%}
+{%- assign open_list = open | remove_first: "|" | split: "|" -%}
+{%- assign open_count = open_list | size -%}
+{%- if open_count > 0 -%}{%- assign open_text = open_list | join: ", " | append: " open" -%}{%- else -%}{%- assign open_text = "All closed" -%}{%- endif -%}
+
+{%- comment -%} Climate. {%- endcomment -%}
+{%- assign inside = "" -%}
+{%- assign outside = "" -%}
+{%- if celsius -%}
+  {%- if cl.inside_temp -%}{%- assign inside = cl.inside_temp | round -%}{%- endif -%}
+  {%- if cl.outside_temp -%}{%- assign outside = cl.outside_temp | round -%}{%- endif -%}
+{%- else -%}
+  {%- if cl.inside_temp -%}{%- assign inside = cl.inside_temp | times: 1.8 | plus: 32 | round -%}{%- endif -%}
+  {%- if cl.outside_temp -%}{%- assign outside = cl.outside_temp | times: 1.8 | plus: 32 | round -%}{%- endif -%}
+{%- endif -%}
+{%- if cl.is_climate_on == true -%}{%- assign climate_text = "Climate on" -%}{%- else -%}{%- assign climate_text = "Climate off" -%}{%- endif -%}
+
+{%- comment -%} Location: the saved place's name, else the street address (unless hidden). {%- endcomment -%}
+{%- assign show_location = true -%}
+{%- if fields.show_location == false or fields.show_location == "false" -%}{%- assign show_location = false -%}{%- endif -%}
+{%- assign place = IDX_1.saved_location | default: "" | strip -%}
+{%- assign address = IDX_1.address | default: "" | strip -%}
+{%- if place == "" -%}{%- assign place = address | split: "," | first | default: "" -%}{%- assign address = address | remove_first: place | remove_first: "," | strip -%}{%- endif -%}
+
+{%- comment -%} The last drive (IDX_2 in miles), with its destination's first part. {%- endcomment -%}
+{%- assign drive = IDX_2.results | first -%}
+{%- assign has_drive = false -%}
+{%- if drive.ended_at -%}
+  {%- assign has_drive = true -%}
+  {%- assign drive_distance = drive.odometer_distance | default: 0 | times: dist_factor | round: 1 -%}
+  {%- assign drive_energy = drive.energy_used | default: 0 | round: 1 -%}
+  {%- assign drive_to = drive.ending_location | default: "" | split: "," | first | default: "" | strip -%}
+  {%- assign drive_age = now | minus: drive.ended_at | abs -%}
+  {%- capture drive_ago -%}{% render 'ago', seconds: drive_age %}{%- endcapture -%}
+{%- endif -%}
+
+{%- comment -%} Tires (bar from Tesla), odometer, battery health, software. {%- endcomment -%}
+{%- assign has_tires = false -%}
+{%- if vs.tpms_pressure_fl and vs.tpms_pressure_rr -%}
+  {%- assign has_tires = true -%}
+  {%- if metric -%}{%- assign tire_factor = 1.0 -%}{%- assign tire_places = 1 -%}{%- else -%}{%- assign tire_factor = 14.5038 -%}{%- assign tire_places = 0 -%}{%- endif -%}
+  {%- assign tire_fl = vs.tpms_pressure_fl | times: tire_factor | round: tire_places -%}
+  {%- assign tire_fr = vs.tpms_pressure_fr | times: tire_factor | round: tire_places -%}
+  {%- assign tire_rl = vs.tpms_pressure_rl | times: tire_factor | round: tire_places -%}
+  {%- assign tire_rr = vs.tpms_pressure_rr | times: tire_factor | round: tire_places -%}
+{%- endif -%}
+{%- assign odometer = "" -%}
+{%- if vs.odometer -%}{%- assign odometer = vs.odometer | times: dist_factor | round | number_with_delimiter -%}{%- endif -%}
+{%- assign health_percent = "" -%}
+{%- if car.vin and IDX_3.results -%}
+  {%- assign health = IDX_3.results | find_by: "vin", car.vin -%}
+  {%- if health.health_percent -%}{%- assign health_percent = health.health_percent | round -%}{%- endif -%}
+{%- endif -%}
+{%- assign software = vs.car_version | default: "" | split: " " | first | default: "" -%}
+{%- assign update_version = "" -%}
+{%- if vs.software_update.status and vs.software_update.status != "" and vs.software_update.version and vs.software_update.version != "" -%}
+  {%- assign update_version = vs.software_update.version | split: " " | first -%}
+  {%- assign update_status = vs.software_update.status | replace: "_", " " -%}
+{%- endif -%}
+
+{%- comment -%} The layout the form's Layout field picks: dashboard (the default), battery (battery focus), list
+(status list), or trip (trip and location). Each view file draws all four. {%- endcomment -%}
+{%- assign style = fields.layout_style | default: "dashboard" | downcase -%}
+{%- unless style == "battery" or style == "list" or style == "trip" -%}{%- assign style = "dashboard" -%}{%- endunless -%}
+
+{%- comment -%} Short forms the list and trip layouts use. {%- endcomment -%}
+{%- assign battery_text = battery | append: "%" -%}
+{%- assign range_text = range | append: " " | append: dist_unit -%}
+{%- assign limit_text = limit | append: "%" -%}
+{%- if odometer != "" -%}{%- assign odometer_text = odometer | append: " " | append: dist_unit -%}{%- else -%}{%- assign odometer_text = "No reading" -%}{%- endif -%}
+{%- assign health_text = health_percent | append: "%" -%}
+{%- assign energy_text = drive_energy | append: " kWh" -%}
+{%- assign unlocked = true -%}{%- if locked -%}{%- assign unlocked = false -%}{%- endif -%}
+{%- assign anything_open = false -%}{%- if open_count > 0 -%}{%- assign anything_open = true -%}{%- endif -%}
+{%- assign update_waiting = false -%}{%- if update_version != "" -%}{%- assign update_waiting = true -%}{%- endif -%}
+{%- if locked -%}{%- assign lock_text = "Locked" -%}{%- else -%}{%- assign lock_text = "UNLOCKED" -%}{%- endif -%}
+{%- if sentry -%}{%- assign sentry_text = "On" -%}{%- else -%}{%- assign sentry_text = "Off" -%}{%- endif -%}
+{%- if open_count > 0 -%}{%- assign open_short = open_list | join: ", " -%}{%- else -%}{%- assign open_short = "None" -%}{%- endif -%}
+{%- capture temps -%}{% if inside != "" %}{{ inside }}° in{% endif %}{% if inside != "" and outside != "" %} · {% endif %}{% if outside != "" %}{{ outside }}° out{% endif %}{%- endcapture -%}
+{%- if temps == "" -%}{%- assign temps = "No reading" -%}{%- endif -%}
+{%- if place != "" -%}{%- assign place_text = place -%}{%- else -%}{%- assign place_text = "Unknown" -%}{%- endif -%}
+{%- capture tires_text -%}{% if has_tires %}{{ tire_fl }} · {{ tire_fr }} · {{ tire_rl }} · {{ tire_rr }} {{ pressure_unit }}{% else %}No reading{% endif %}{%- endcapture -%}
+{%- capture drive_text -%}{% if has_drive %}{{ drive_distance }} {{ dist_unit }} · {{ drive_ago }}{% else %}None yet{% endif %}{%- endcapture -%}
+{%- capture software_text -%}{% if software != "" %}{{ software }}{% else %}Unknown{% endif %}{%- endcapture -%}
+{%- capture update_text -%}{{ update_version }} {{ update_status }}{%- endcapture -%}
+
+{%- comment -%} The last drive's details for the trip layout: where from, how long, the battery it used. {%- endcomment -%}
+{%- if has_drive -%}
+  {%- assign drive_from = drive.starting_location | default: "" | split: "," | first | default: "" | strip -%}
+  {%- assign drive_minutes = drive.ended_at | minus: drive.started_at | divided_by: 60 | abs -%}
+  {%- assign drive_hours = drive_minutes | divided_by: 60 -%}
+  {%- assign drive_rest = drive_minutes | modulo: 60 -%}
+  {%- capture drive_duration -%}{% if drive_hours > 0 %}{{ drive_hours }}h {% endif %}{{ drive_rest }}m{%- endcapture -%}
+  {%- capture drive_battery -%}{% if drive.starting_battery and drive.ending_battery %}{{ drive.starting_battery }}% to {{ drive.ending_battery }}%{% endif %}{%- endcapture -%}
+{%- endif -%}
+
+{% template row %}
+<div class="flex flex--row flex--between gap--small w--full">
+  <span class="label {{ size }} text--bold label--gray 1bit:text--black">{{ name }}</span>
+  {% if alert %}<span class="label {{ size }} label--inverted text--right" data-clamp="1">{{ value }}</span>{% else %}<span class="label {{ size }} text--right" data-clamp="1">{{ value }}</span>{% endif %}
+</div>
+{% endtemplate %}
+
+{%- capture no_data -%}
+<div class="layout layout--col layout--center gap--small" style="width: 100%; max-width: 100%; box-sizing: border-box; padding: 0 24px;">
+  <span class="title title--large text--center">No data from Tessie</span>
+  <span class="label label--base label--gray 1bit:text--black text--center" data-clamp="3">{% if car.error %}Tessie: {{ car.error }}{% else %}Check the Tessie access token and VIN in this plugin's settings.{% endif %}</span>
+</div>
+{%- endcapture -%}
+
+{% template title_bar %}
+<div class="title_bar">
+  <span class="title">{{ car_name }}</span>
+  {% if status_line != "" %}<span class="instance">{{ status_line }}</span>{% endif %}
+</div>
+{% endtemplate %}
+
+{% template battery_bar %}
+<div class="progress-bar {{ size }}">
+  <div class="content">
+    <span class="label">{{ range }} {{ dist_unit }} range</span>
+    <span class="label">Limit {{ limit }}%</span>
+  </div>
+  <div class="track">
+    <div class="fill" style="width: {{ battery }}%"></div>
+    {%- comment -%} The charge limit: a solid line across the track, centred on the limit (w--1 is 4 px). {%- endcomment -%}
+    {% if limit > 0 %}<div class="absolute bg--black w--1 h--full" style="left: calc({{ limit }}% - 2px)"></div>{% endif %}
+  </div>
+</div>
+{% endtemplate %}
+
+{%- comment -%} The TRMNL Frame's full view (31.5", 2560 by 1440, six colours, read from across a room): the slim
+gauge's fill and colour and the charge limit's place on it. The Frame's markup is in full.liquid, shown only on the
+Frame (.screen--frame). {%- endcomment -%}
+{%- assign battery_clamped = battery | at_least: 0 | at_most: 100 -%}
+{%- assign gauge_fill = battery_clamped | times: 588 | divided_by: 100 -%}
+{%- assign gauge_limit = limit | at_least: 0 | at_most: 100 | times: 588 | divided_by: 100 | plus: 3 -%}
+{%- if battery_clamped < 20 -%}{%- assign battery_tone = "tf-bad" -%}{%- elsif battery_clamped < 50 -%}{%- assign battery_tone = "tf-warn" -%}{%- else -%}{%- assign battery_tone = "tf-good" -%}{%- endif -%}
+
+{%- comment -%} The Frame's car picture: Tesla's own render of the car's model and paint (vehicle_config), from the
+image address Tesla's configurator uses; an unknown model shows a Model Y, an unknown paint Pearl White. {%- endcomment -%}
+{%- assign paint = car.vehicle_config.exterior_color | default: "" -%}
+{%- case car.vehicle_config.car_type -%}
+  {%- when "models", "models2" -%}{%- assign tesla_model = "ms" -%}
+  {%- when "modelx" -%}{%- assign tesla_model = "mx" -%}
+  {%- when "model3" -%}{%- assign tesla_model = "m3" -%}
+  {%- when "cybertruck" -%}{%- assign tesla_model = "ct" -%}
+  {%- else -%}{%- assign tesla_model = "my" -%}
+{%- endcase -%}
+{%- case paint -%}
+  {%- when "DeepBlue" -%}{%- assign tesla_paint = "PPSB" -%}
+  {%- when "PearlWhite" -%}{%- assign tesla_paint = "PPSW" -%}
+  {%- when "SolidBlack", "Black" -%}{%- assign tesla_paint = "PBSB" -%}
+  {%- when "MidnightSilver" -%}{%- assign tesla_paint = "PMNG" -%}
+  {%- when "RedMulticoat" -%}{%- assign tesla_paint = "PPMR" -%}
+  {%- when "UltraRed" -%}{%- assign tesla_paint = "PR01" -%}
+  {%- when "Quicksilver" -%}{%- assign tesla_paint = "PN00" -%}
+  {%- when "StealthGrey" -%}{%- assign tesla_paint = "PN01" -%}
+  {%- else -%}{%- assign tesla_paint = "PPSW" -%}
+{%- endcase -%}
+{%- comment -%} The wheels: Tesla's render leaves them out unless a wheel option is named. From the car's wheel_type,
+else the model's standard wheel. {%- endcomment -%}
+{%- assign wheels = car.vehicle_config.wheel_type | default: "" -%}
+{%- case tesla_model -%}
+  {%- when "m3" -%}
+    {%- if wheels contains "Stiletto20" or wheels contains "20" -%}{%- assign tesla_wheels = "W32P" -%}
+    {%- elsif wheels contains "Stiletto19" or wheels contains "19" -%}{%- assign tesla_wheels = "W39B" -%}
+    {%- else -%}{%- assign tesla_wheels = "W38B" -%}{%- endif -%}
+  {%- when "my" -%}
+    {%- if wheels contains "21" -%}{%- assign tesla_wheels = "WY21P" -%}
+    {%- elsif wheels contains "20" -%}{%- assign tesla_wheels = "WY20P" -%}
+    {%- else -%}{%- assign tesla_wheels = "WY19B" -%}{%- endif -%}
+  {%- else -%}{%- assign tesla_wheels = "" -%}
+{%- endcase -%}
+{%- capture tesla_render -%}https://static-assets.tesla.com/configurator/compositor?context=design_studio_2&options=${{ tesla_paint }}{% if tesla_wheels != "" %},${{ tesla_wheels }}{% endif %}&view=STUD_3QTR&model={{ tesla_model }}&size=1920&bkba_opt=1{%- endcapture -%}
+
+{%- comment -%}
+The half and quadrant views (mashups, and a remix's smaller sections on the X, 2026-12-22), in the
+full view's manner: the battery outlined, the other readings plain under a rule, as many as the box holds. Each view
+lays these parts out for its own shape (ts-h: side by side; ts-v: stacked; ts-q: the battery and one line).
+{%- endcomment -%}
+{%- capture ts_style -%}
+<style>
+  /* The column ends a fixed margin above the title bar for TRMNL's taller fonts (4 px a text row plus 12;
+     these views have at most ten rows). */
+  .ts { width: 100%; height: calc(100% - 52px); display: flex; gap: 12px; min-height: 0; }
+  .screen--lg .ts { height: calc(100% - 52px); gap: 16px; container-type: size; container-name: ts; }
+  .ts-box { box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0;
+    padding: 6px 10px; border: 2px solid #000; border-radius: 12px; }
+  .screen--lg .ts-box { gap: 6px; padding: 12px 18px; border: 3px solid #000; border-radius: 22px; }
+  .ts-box .progress-bar { width: 100%; }
+  .ts-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
+  .ts-top > .value { flex: none; }
+  /* The charge status beside the figure, in at most two lines ("Plugged in, not charging"), never taller than it. */
+  .ts-top > :last-child { min-width: 0; text-align: right; display: -webkit-box; -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2; overflow: hidden; line-height: 1.15; }
+  .ts-cards { display: grid; gap: 6px 14px; min-width: 0; min-height: 0; flex: 1 1 0; grid-auto-rows: minmax(min-content, 1fr); }
+  .screen--lg .ts-cards { gap: 12px 24px; }
+  .ts-card { box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px;
+    padding-top: 3px; border-top: 2px solid #000; }
+  .screen--lg .ts-card { gap: 4px; padding-top: 8px; border-top-width: 3px; }
+  .ts-card > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ts-card .label--inverted { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+  /* One line in place of the readings where none fit (the OG's quadrant, a remix's small sections). */
+  .ts-line { display: none; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The battery box reads its own width on the X: in a narrow one the figure is smaller and the charge status goes under
+     it, rather than the figure running out of the box. */
+  .screen--lg .ts-box { container-type: inline-size; container-name: tsbox; }
+  @container tsbox (max-width: 380px) {
+    .screen--lg .ts-top { flex-wrap: wrap; row-gap: 0; }
+    .screen--lg .ts-top > .value { font-size: 72px !important; line-height: 1 !important; }
+    .screen--lg .ts-top > :last-child { flex-basis: 100%; text-align: left; }
+  }
+  /* A short section: the figure smaller still, the charge status beside it again. */
+  @container ts (max-height: 300px) {
+    .screen--lg .ts-box { padding: 8px 14px; gap: 4px; }
+    .screen--lg .ts-top { flex-wrap: nowrap; }
+    .screen--lg .ts-top > .value { font-size: 64px !important; line-height: 1 !important; }
+    .screen--lg .ts-top > :last-child { flex-basis: auto; text-align: right; font-size: 18px !important; }
+  }
+</style>
+{%- endcapture -%}
+{%- capture ts_battery -%}
+<div class="ts-top">
+  <span class="value value--large lg:value--xxlarge value--tnums">{{ battery }}%</span>
+  <span class="title title--small lg:title--base">{{ charge_status }}</span>
+</div>
+{% render 'battery_bar', size: "progress-bar--small lg:progress-bar--base", range: range, dist_unit: dist_unit, limit: limit, battery: battery %}
+{% if charge_detail != "" %}<span class="label label--small lg:label--base ts-detail" data-clamp="1">{{ charge_detail }}</span>{% endif %}
+{%- endcapture -%}
+{%- capture ts_line -%}
+<span class="label label--base lg:label--large ts-line">{% if locked %}Locked{% else %}<span class="label--inverted">UNLOCKED</span>{% endif %}{% if open_count > 0 %} · {{ open_text }}{% elsif sentry %} · Sentry on{% endif %}{% if show_location and place != "" %} · {{ place }}{% endif %}</span>
+{%- endcapture -%}
+{%- capture ts_security -%}
+<div class="ts-card ts-security">
+  <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">SECURITY</span>
+  {% if locked %}<span class="value value--xsmall lg:value--small">Locked</span>{% else %}<span><span class="label label--base lg:label--large label--inverted">UNLOCKED</span></span>{% endif %}
+  {%- comment -%} What is open, when anything is, in place of Sentry (a narrow card cut it to "…"). {%- endcomment -%}
+  {% if open_count > 0 %}<span><span class="label label--small label--inverted">{{ open_text }}</span></span>{% else %}<span class="description">{% if sentry %}Sentry on{% else %}Sentry off{% endif %} · {{ open_text }}</span>{% endif %}
+</div>
+{%- endcapture -%}
+{%- capture ts_climate -%}
+<div class="ts-card ts-climate">
+  <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">CLIMATE{% if outside != "" %} · {{ outside }}° OUT{% endif %}</span>
+  <span class="value value--xsmall lg:value--small value--tnums">{% if inside != "" %}{{ inside }}° inside{% else %}No reading{% endif %}</span>
+  <span class="description">{{ climate_text }}</span>
+</div>
+{%- endcapture -%}
+{%- capture ts_location -%}
+{% if show_location %}
+<div class="ts-card ts-location">
+  <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">LOCATION</span>
+  <span class="value value--xsmall lg:value--small">{% if place != "" %}{{ place }}{% else %}Unknown{% endif %}</span>
+  {% if address != "" %}<span class="description">{{ address }}</span>{% endif %}
+</div>
+{% endif %}
+{%- endcapture -%}
+{%- capture ts_drive -%}
+<div class="ts-card ts-drive">
+  <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">LAST DRIVE</span>
+  {% if has_drive %}
+  <span class="value value--xsmall lg:value--small value--tnums">{{ drive_distance }} {{ dist_unit }}</span>
+  <span class="description">{% if show_location and drive_to != "" %}To {{ drive_to }} · {% endif %}{{ drive_ago }}</span>
+  {% else %}
+  <span class="value value--xsmall lg:value--small">None yet</span>
+  {% endif %}
+</div>
+{%- endcapture -%}
+{%- comment -%}
+The X under LaraPaper: TRMNL's own servers mark the X's screen `screen--lg`, which the X rules here and the framework's
+`lg:` classes need; LaraPaper marks it only `screen--v2`. This adds the class on the X when its scale is regular or
+smaller (set in LaraPaper's device settings), as TRMNL draws it; at LaraPaper's default (xxlarge) the text is already
+larger and the X rules would overflow, so nothing changes there. The same in every plugin's shared.liquid.
+{%- endcomment -%}
+<script data-lp-lg-shim>(function () { var s = (document.currentScript && document.currentScript.closest('.screen')) || document.querySelector('.screen');
+  if (s && s.classList.contains('screen--v2') && !/\bscreen--scale-(large|xlarge|xxlarge)\b/.test(s.className)) s.classList.add('screen--lg'); })();</script>
+{%- comment -%} The full layout, shown by full.liquid and by the Frame's split views. {%- endcomment -%}
+{%- capture lp_full -%}
+{% if has_car == false %}
+  {{ no_data | replace: 'class="layout ', 'class="layout tf-standard ' }}
+{% else %}
+{%- comment -%}
+TRMNL OG and X (landscape and portrait): each Layout choice as sections on a grid, the battery outlined and the rest
+plain under a rule, on a grid that fills the screen's height less a fixed margin at the bottom for TRMNL's taller
+fonts; each row of cards takes an equal share, never less than its content. In portrait the
+cards stack in one or two columns. The Frame hides these and draws its own view below.
+{%- endcomment -%}
+<style>
+  .tc-wrap { width: 100%; height: calc(100% - 64px); }
+  .screen--lg .tc-wrap { height: calc(100% - 72px); }
+  .tc-grid { display: grid; gap: 8px 16px; width: 100%; height: 100%; grid-auto-rows: minmax(min-content, 1fr); }
+  .screen--lg .tc-grid { gap: 16px 32px; }
+  /* Sections are plain: a rule above the label, no box (2026-12-20: not everything a tile). Only the
+     main figure (tc-box: the battery) is outlined. */
+  .tc-card { box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px;
+    padding: 4px 0 0; border-top: 2px solid #000; }
+  .screen--lg .tc-card { gap: 6px; padding-top: 10px; border-top-width: 3px; }
+  .tc-box { padding: 6px 10px; border: 2px solid #000; border-radius: 12px; }
+  .screen--lg .tc-box { padding: 14px 20px; border: 3px solid #000; border-radius: 22px; }
+  .tc-plain { border-top: 0; padding-top: 0; }
+  .tc-pair { display: flex; gap: 14px; white-space: nowrap; }
+  .screen--lg .tc-pair { gap: 28px; }
+  .tc-rows { display: flex; flex-direction: column; justify-content: space-evenly; flex: 1; }
+  .tc-rows > div + div { border-top: 1px solid #000; }
+  .screen--4bit .tc-rows > div + div, .screen--2bit .tc-rows > div + div { border-top-color: #aaa; }
+  .tc-rows > div { padding: 2px 0; }
+  .screen--lg .tc-rows > div { padding: 6px 0; }
+  /* Dashboard: the battery card down the left third, the readings in two columns of cards, software across. */
+  .tc-dash { grid-template-columns: 2fr 2fr 2fr; grid-template-rows: repeat(3, minmax(min-content, 1fr)) auto; }
+  .tc-dash .tc-battery { grid-row: span 4; justify-content: space-evenly; }
+  .tc-dash .tc-wide { grid-column: span 2; flex-direction: row; align-items: baseline; justify-content: flex-start; gap: 14px; white-space: nowrap; }
+  .screen--portrait .tc-dash { grid-template-columns: 1fr 1fr; grid-template-rows: auto repeat(3, minmax(min-content, 1fr)) auto; }
+  .screen--portrait .tc-dash .tc-battery { grid-row: auto; grid-column: span 2; }
+  /* Battery focus: the charge across the top, three readings under it. */
+  .tc-focus { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(min-content, 3fr) minmax(min-content, 1fr); }
+  .tc-focus .tc-hero { grid-column: span 3; align-items: stretch; gap: 6px; }
+  .screen--lg .tc-focus .tc-hero { gap: 14px; }
+  .tc-focus .tc-hero > span { align-self: center; }
+  .tc-focus .tc-small { align-items: center; justify-content: flex-start; }
+  /* Status list and trip: two columns of cards, one in portrait. */
+  .tc-two { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+  .screen--lg .tc-two { column-gap: 64px; }
+  .screen--portrait .tc-two { grid-template-columns: 1fr; }
+  .tc-trip-left { display: grid; gap: inherit; grid-template-rows: auto minmax(min-content, 1fr); }
+  .tc-trip-left > :only-child { grid-row: span 2; }
+  .screen--portrait .tc-trip-left { grid-template-columns: 1fr 1fr; grid-template-rows: auto; }
+  /* Flexible (the X only): a remix draws the full view in a section of its own size, at full type size, so the view
+     reads its own box (container queries) and, in a short or narrow section, keeps what matters most: the battery
+     first. The rules carry .screen--lg .tf-standard to outrank the X's own. */
+  .screen--lg .tf-standard { container-type: size; container-name: tc; }
+  @container tc (max-height: 520px) {
+    .screen--lg .tf-standard .tc-dash { grid-template-rows: repeat(3, minmax(min-content, 1fr)); }
+    .screen--lg .tf-standard .tc-dash .tc-battery { grid-row: span 3; }
+    .screen--lg .tf-standard .tc-dash .tc-wide, .screen--lg .tf-standard .tc-focus .tc-small { display: none; }
+    .screen--lg .tf-standard .tc-focus { grid-template-rows: minmax(min-content, 1fr); }
+    .screen--lg .tf-standard .tc-focus .tc-hero > .value { font-size: 190px; line-height: 1; }
+    .screen--lg .tf-standard .tc-rows > div:nth-child(n+5) { display: none; }
+    .screen--lg .tf-standard .tc-two .tc-rows > div { padding: 2px 0; }
+  }
+  @container tc (max-width: 760px) {
+    .screen--lg .tf-standard .tc-dash { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(3, minmax(min-content, 1fr)); }
+    .screen--lg .tf-standard .tc-dash .tc-battery { grid-row: span 3; grid-column: auto; }
+    .screen--lg .tf-standard .tc-dash .tc-battery > .value { font-size: 104px; line-height: 1; }
+    .screen--lg .tf-standard .tc-dash .tc-drive, .screen--lg .tf-standard .tc-dash .tc-tires,
+    .screen--lg .tf-standard .tc-dash .tc-odo, .screen--lg .tf-standard .tc-dash .tc-wide { display: none; }
+    .screen--lg .tf-standard .tc-focus .tc-hero > .value { font-size: 170px; line-height: 1; }
+    .screen--lg .tf-standard .tc-two { grid-template-columns: minmax(0, 1fr); }
+    .screen--lg .tf-standard .tc-rows > div:nth-child(n+5) { display: none; }
+    .screen--lg .tf-standard .tc-two .tc-rows > div { padding: 2px 0; }
+    .screen--lg .tf-standard .tc-trip-left > .tc-card:not(.tc-box) { display: none; }
+  }
+  @container tc (max-width: 760px) and (max-height: 520px) {
+    .screen--lg .tf-standard .tc-two > .tc-card:last-child:not(:only-child) { display: none; }
+  }
+  @container tc (max-height: 400px) {
+    .screen--lg .tf-standard .tc-dash { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(min-content, 1fr); }
+    .screen--lg .tf-standard .tc-dash .tc-battery { grid-row: auto; }
+    .screen--lg .tf-standard .tc-dash .tc-battery > .value { font-size: 96px; line-height: 1; }
+    .screen--lg .tf-standard .tc-dash .tc-battery > .label:last-child { display: none; }
+    .screen--lg .tf-standard .tc-dash > .tc-card:not(.tc-battery):not(.tc-security):not(.tc-climate) { display: none; }
+    .screen--lg .tf-standard .tc-focus .tc-hero > .value { font-size: 120px; }
+    .screen--lg .tf-standard .tc-focus .tc-hero > .label { display: none; }
+    .screen--lg .tf-standard .tc-rows > div:nth-child(n+4) { display: none; }
+    .screen--lg .tf-standard .tc-trip-left > .tc-card:not(.tc-box) { display: none; }
+    .screen--lg .tf-standard .tc-trip-left .tc-rows { display: none; }
+  }
+  @container tc (max-height: 400px) and (max-width: 760px) {
+    .screen--lg .tf-standard .tc-dash { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .screen--lg .tf-standard .tc-dash .tc-climate { display: none; }
+    /* The charge line ("Not plugged in", "Plugged in, not charging") on one line under the battery bar. */
+    .screen--lg .tf-standard .tc-dash .tc-battery > .title { font-size: 24px !important; line-height: 1.2 !important; }
+  }
+</style>
+{% case style %}
+{% when "battery" %}
+<div class="layout tf-standard layout--col layout--top layout--stretch-x">
+<div class="tc-wrap"><div class="tc-grid tc-focus">
+  <div class="tc-card tc-box tc-hero">
+    <span class="value value--mega lg:value--giga value--tnums text--center">{{ battery }}%</span>
+    {% render 'battery_bar', size: "progress-bar--large", range: range, dist_unit: dist_unit, limit: limit, battery: battery %}
+    <span class="title title--base lg:title--xlarge text--center">{{ charge_status }}</span>
+    {% if charge_detail != "" %}<span class="label label--base lg:label--xlarge text--center">{{ charge_detail }}</span>{% endif %}
+  </div>
+  <div class="tc-card tc-small">
+    <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black text--center">RANGE</span>
+    <span class="value value--small lg:value--base value--tnums text--center">{{ range }} {{ dist_unit }}</span>
+  </div>
+  <div class="tc-card tc-small">
+    <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black text--center">LOCKS</span>
+    {% if locked %}<span class="value value--small lg:value--base text--center">Locked</span>{% else %}<span class="label label--large lg:label--xlarge label--inverted text--center">UNLOCKED</span>{% endif %}
+  </div>
+  <div class="tc-card tc-small">
+    <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black text--center">INSIDE</span>
+    <span class="value value--small lg:value--base value--tnums text--center">{% if inside != "" %}{{ inside }}°{% else %}None{% endif %}</span>
+  </div>
+</div></div>
+</div>
+{% when "list" %}
+<div class="layout tf-standard layout--col layout--top layout--stretch-x">
+<div class="tc-wrap"><div class="tc-grid tc-two">
+  <div class="tc-card tc-plain"><div class="tc-rows">
+    {% render 'row', name: "BATTERY", value: battery_text, size: "label--base lg:label--xlarge" %}
+    {% render 'row', name: "RANGE", value: range_text, size: "label--base lg:label--xlarge" %}
+    {% render 'row', name: "CHARGE LIMIT", value: limit_text, size: "label--base lg:label--xlarge" %}
+    {% render 'row', name: "CHARGING", value: charge_status, size: "label--base lg:label--xlarge" %}
+    {% if charge_detail != "" %}{% render 'row', name: "RATE", value: charge_detail, size: "label--base lg:label--xlarge" %}{% endif %}
+    {% render 'row', name: "LOCKS", value: lock_text, alert: unlocked, size: "label--base lg:label--xlarge" %}
+    {% render 'row', name: "SENTRY", value: sentry_text, size: "label--base lg:label--xlarge" %}
+    {% render 'row', name: "OPEN", value: open_short, alert: anything_open, size: "label--base lg:label--xlarge" %}
+  </div></div>
+  <div class="tc-card tc-plain"><div class="tc-rows">
+    {% render 'row', name: "CLIMATE", value: climate_text, size: "label--base lg:label--xlarge" %}
+    {% render 'row', name: "TEMPERATURE", value: temps, size: "label--base lg:label--xlarge" %}
+    {% if show_location %}{% render 'row', name: "LOCATION", value: place_text, size: "label--base lg:label--xlarge" %}{% endif %}
+    {% render 'row', name: "LAST DRIVE", value: drive_text, size: "label--base lg:label--xlarge" %}
+    {% render 'row', name: "TIRES", value: tires_text, size: "label--base lg:label--xlarge" %}
+    {% render 'row', name: "ODOMETER", value: odometer_text, size: "label--base lg:label--xlarge" %}
+    {% if health_percent != "" %}{% render 'row', name: "BATTERY HEALTH", value: health_text, size: "label--base lg:label--xlarge" %}{% endif %}
+    {% render 'row', name: "SOFTWARE", value: software_text, size: "label--base lg:label--xlarge" %}
+    {% if update_waiting %}{% render 'row', name: "UPDATE", value: update_text, alert: true, size: "label--base lg:label--xlarge" %}{% endif %}
+  </div></div>
+</div></div>
+</div>
+{% when "trip" %}
+<div class="layout tf-standard layout--col layout--top layout--stretch-x">
+<div class="tc-wrap"><div class="tc-grid tc-two">
+  <div class="tc-trip-left">
+    {% if show_location %}
+    <div class="tc-card">
+      <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">LOCATION</span>
+      <span class="value value--base lg:value--xlarge" data-clamp="1">{{ place_text }}</span>
+      {% if address != "" %}<span class="description lg:description--large" data-clamp="2">{{ address }}</span>{% endif %}
+    </div>
+    {% endif %}
+    <div class="tc-card tc-box">
+      <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">BATTERY</span>
+      <span class="value value--base lg:value--xlarge value--tnums">{{ battery }}%</span>
+      {% render 'battery_bar', size: "progress-bar--base", range: range, dist_unit: dist_unit, limit: limit, battery: battery %}
+      <div class="tc-rows">
+      {% render 'row', name: "CHARGING", value: charge_status, size: "label--small lg:label--xlarge" %}
+      {% if charging %}
+      {% render 'row', name: "POWER", value: charge_power_text, size: "label--small lg:label--xlarge" %}
+      {% if charge_eta_text %}{% render 'row', name: charge_eta_name, value: charge_eta_text, size: "label--small lg:label--xlarge" %}{% endif %}
+      {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="tc-card">
+    <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">LAST DRIVE</span>
+    {% if has_drive %}<span class="value value--base lg:value--xlarge value--tnums">{{ drive_distance }} {{ dist_unit }}</span>{% else %}<span class="value value--large">None yet</span>{% endif %}
+    {% if has_drive %}
+    <div class="tc-rows">
+    {% if show_location and drive_from != "" %}{% render 'row', name: "FROM", value: drive_from, size: "label--small lg:label--xlarge" %}{% endif %}
+    {% if show_location and drive_to != "" %}{% render 'row', name: "TO", value: drive_to, size: "label--small lg:label--xlarge" %}{% endif %}
+    {% render 'row', name: "TIME", value: drive_duration, size: "label--small lg:label--xlarge" %}
+    {% render 'row', name: "ENERGY", value: energy_text, size: "label--small lg:label--xlarge" %}
+    {% if drive_battery != "" %}{% render 'row', name: "BATTERY", value: drive_battery, size: "label--small lg:label--xlarge" %}{% endif %}
+    {% render 'row', name: "ENDED", value: drive_ago, size: "label--small lg:label--xlarge" %}
+    </div>
+    {% endif %}
+  </div>
+</div></div>
+</div>
+{% else %}
+<div class="layout tf-standard layout--col layout--top layout--stretch-x">
+<div class="tc-wrap"><div class="tc-grid tc-dash">
+  <div class="tc-card tc-box tc-battery">
+    <span class="label label--base lg:label--large text--bold label--gray 1bit:text--black">BATTERY</span>
+    <span class="value value--xxlarge lg:value--xxxlarge value--tnums">{{ battery }}%</span>
+    {% render 'battery_bar', size: "progress-bar--large", range: range, dist_unit: dist_unit, limit: limit, battery: battery %}
+    <span class="title title--base lg:title--large">{{ charge_status }}</span>
+    {% if charge_detail != "" %}<span class="label label--base lg:label--large">{{ charge_detail }}</span>{% endif %}
+  </div>
+  <div class="tc-card tc-security">
+    <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">SECURITY</span>
+    {% if locked %}<span class="value value--small lg:value--base">Locked</span>{% else %}<span class="label label--large lg:label--xlarge label--inverted">UNLOCKED</span>{% endif %}
+    <span class="description lg:description--large" data-clamp="1">{% if sentry %}Sentry on{% else %}Sentry off{% endif %} · {% if open_count > 0 %}<span class="label label--inverted">{{ open_text }}</span>{% else %}{{ open_text }}{% endif %}</span>
+  </div>
+  <div class="tc-card tc-climate">
+    <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">CLIMATE{% if outside != "" %} · {{ outside }}° OUTSIDE{% endif %}</span>
+    <span class="value value--small lg:value--base value--tnums">{% if inside != "" %}{{ inside }}° inside{% else %}No reading{% endif %}</span>
+    <span class="description lg:description--large">{{ climate_text }}</span>
+  </div>
+  {% if show_location %}
+  <div class="tc-card tc-location">
+    <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">LOCATION</span>
+    <span class="value value--small lg:value--base" data-clamp="1">{% if place != "" %}{{ place }}{% else %}Unknown{% endif %}</span>
+    {% if address != "" %}<span class="description lg:description--large" data-clamp="1">{{ address }}</span>{% endif %}
+  </div>
+  {% endif %}
+  <div class="tc-card tc-drive">
+    <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">LAST DRIVE</span>
+    {% if has_drive %}
+    <span class="value value--small lg:value--base value--tnums">{{ drive_distance }} {{ dist_unit }}</span>
+    <span class="description lg:description--large" data-clamp="2">{% if show_location and drive_to != "" %}To {{ drive_to }} · {% endif %}{{ drive_energy }} kWh · {{ drive_ago }}</span>
+    {% else %}
+    <span class="value value--small lg:value--base">None yet</span>
+    {% endif %}
+  </div>
+  <div class="tc-card tc-tires">
+    <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">TIRES · {{ pressure_unit | upcase }} · FRONT, REAR</span>
+    {% if has_tires %}
+    <div class="tc-pair"><span class="value value--small lg:value--base value--tnums">{{ tire_fl }} · {{ tire_fr }}</span><span class="value value--small lg:value--base value--tnums">{{ tire_rl }} · {{ tire_rr }}</span></div>
+    {% else %}
+    <span class="value value--small lg:value--base">No reading</span>
+    {% endif %}
+  </div>
+  <div class="tc-card tc-odo">
+    <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">ODOMETER</span>
+    <span class="value value--small lg:value--base value--tnums">{% if odometer != "" %}{{ odometer }} {{ dist_unit }}{% else %}No reading{% endif %}</span>
+    {% if health_percent != "" %}<span class="description lg:description--large">Battery health {{ health_percent }}%</span>{% endif %}
+  </div>
+  <div class="tc-card tc-wide">
+    <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">SOFTWARE</span>
+    <span class="value value--small lg:value--base value--tnums">{% if software != "" %}{{ software }}{% else %}Unknown{% endif %}</span>
+    {% if update_version != "" %}<span class="description lg:description--large"><span class="label label--inverted">Update {{ update_version }} {{ update_status }}</span></span>{% else %}<span class="description lg:description--large">No update waiting</span>{% endif %}
+  </div>
+</div></div>
+</div>
+{% endcase %}
+{% endif %}
+{%- endcapture -%}
+{%- capture lp_full_title -%}{% render 'title_bar', car_name: car_name, status_line: status_line %}{%- endcapture -%}
+{%- comment -%}
+The Frame's split views: a half or a quarter of its 2560 by 1440 has about as many pixels as a whole OG or X, so each
+shows the plugin's full layout (lp_full, which full.liquid shows on every other screen), drawn as an X screen
+(screen--v2 screen--lg, at least 1040 by 780, in the slot's shape) in an iframe, zoomed to fill the slot. An iframe,
+not a nested screen: the framework's rules for the slot (its layout's height and padding, its small title bar) reached
+into a nested screen, and LaraPaper strips a view class out of plugin markup. The same in every
+plugin's shared.liquid.
+{%- endcomment -%}
+{%- capture lp_frame_split -%}
+<style>
+  .view:has(> .lp-fs) { position: relative; }
+  .lp-fs { position: absolute; inset: 0; overflow: hidden; }
+  .lp-fs > iframe { position: absolute; top: 0; left: 0; border: 0; margin: 0; padding: 0; background: #fff; }
+</style>
+<div class="lp-fs"><template>{{ lp_full }}{{ lp_full_title }}</template><script>(function () {
+  var host = document.currentScript.parentNode, tpl = host.querySelector('template'), r = host.getBoundingClientRect();
+  var z = Math.min(r.width / 1040, r.height / 780), w = Math.round(r.width / z), h = Math.round(r.height / z);
+  var head = Array.prototype.map.call(document.querySelectorAll('head link[rel="stylesheet"], head script[src]'), function (e) { return e.outerHTML; }).join('');
+  var vars = '--screen-w:' + w + 'px;--screen-h:' + h + 'px;--full-w:' + w + 'px;--full-h:' + h + 'px;--pixel-ratio:1;--dither-pixel-ratio:1;--device-ui-scale:1.0;--gap-scale:1.0';
+  var f = document.createElement('iframe');
+  f.setAttribute('scrolling', 'no'); f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.zoom = z;
+  f.srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8">' + head + '<style>html,body{margin:0;background:#fff}</style></head><body class="environment trmnl">'
+    + '<div class="screen screen--v2 screen--lg screen--4bit" style="' + vars + '"><div class="vi' + 'ew vi' + 'ew--full">' + tpl.innerHTML + '</div></div></body></html>';
+  host.appendChild(f); })();</script></div>
+{%- endcapture -%}

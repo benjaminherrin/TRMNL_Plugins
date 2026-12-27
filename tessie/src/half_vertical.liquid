@@ -1,0 +1,88 @@
+{% if trmnl.device.model == 'frame' %}{{ lp_frame_split }}{% else %}
+{% if has_car == false %}
+  {{ no_data }}
+{% else %}
+{% case style %}
+{% when "battery" %}
+<div class="layout layout--col layout--center-y layout--stretch-x">
+<div class="flex flex--col flex--stretch-x gap--medium w--full lg:h--full lg:flex--evenly">
+  <span class="value value--xxxlarge value--tnums text--center">{{ battery }}%</span>
+  {% render 'battery_bar', size: "progress-bar--large", range: range, dist_unit: dist_unit, limit: limit, battery: battery %}
+  <span class="title title--base lg:title--large text--center">{{ charge_status }}</span>
+  {% if charge_detail != "" %}<span class="label text--center" data-clamp="2">{{ charge_detail }}</span>{% endif %}
+  {% if locked %}<span class="label text--center">Locked{% if sentry %} · Sentry on{% endif %}</span>{% else %}<span class="label label--inverted text--center">UNLOCKED</span>{% endif %}
+</div>
+</div>
+{% when "list" %}
+<div class="layout layout--col layout--top layout--stretch-x">
+<div class="flex flex--col flex--stretch-x gap--small w--full lg:h--full lg:flex--evenly">
+  {% render 'row', name: "BATTERY", value: battery_text, size: "label--base lg:label--large" %}
+  {% render 'row', name: "RANGE", value: range_text, size: "label--base lg:label--large" %}
+  {% render 'row', name: "LIMIT", value: limit_text, size: "label--base lg:label--large" %}
+  {% render 'row', name: "CHARGING", value: charge_status, size: "label--base lg:label--large" %}
+  {% render 'row', name: "LOCKS", value: lock_text, alert: unlocked, size: "label--base lg:label--large" %}
+  {% render 'row', name: "SENTRY", value: sentry_text, size: "label--base lg:label--large" %}
+  {% render 'row', name: "OPEN", value: open_short, alert: anything_open, size: "label--base lg:label--large" %}
+  {% render 'row', name: "TEMPERATURE", value: temps, size: "label--base lg:label--large" %}
+  {% if show_location %}{% render 'row', name: "LOCATION", value: place_text, size: "label--base lg:label--large" %}{% endif %}
+  {% render 'row', name: "LAST DRIVE", value: drive_text, size: "label--base lg:label--large" %}
+</div>
+</div>
+{% when "trip" %}
+<div class="layout layout--col layout--top layout--stretch-x">
+<div class="flex flex--col flex--stretch-x gap--small w--full lg:h--full lg:flex--evenly">
+  {% if show_location %}
+  <div class="flex flex--col flex--stretch-x gap--xsmall">
+    <span class="label label--small text--bold label--gray 1bit:text--black">LOCATION</span>
+    <span class="value value--small lg:value--base" data-clamp="1">{{ place_text }}</span>
+    {% if address != "" %}<span class="description" data-clamp="2">{{ address }}</span>{% endif %}
+  </div>
+  {% endif %}
+  <div class="flex flex--col flex--stretch-x gap--xsmall">
+    <span class="label label--small text--bold label--gray 1bit:text--black">LAST DRIVE</span>
+    {% if has_drive %}
+    <span class="value value--small lg:value--base value--tnums">{{ drive_distance }} {{ dist_unit }}</span>
+    {% if show_location and drive_to != "" %}{% render 'row', name: "TO", value: drive_to, size: "label--base lg:label--large" %}{% endif %}
+    {% render 'row', name: "TIME", value: drive_duration, size: "label--base lg:label--large" %}
+    {% render 'row', name: "ENERGY", value: energy_text, size: "label--base lg:label--large" %}
+    {% render 'row', name: "ENDED", value: drive_ago, size: "label--base lg:label--large" %}
+    {% else %}
+    <span class="value value--small">None yet</span>
+    {% endif %}
+  </div>
+  <div class="flex flex--col flex--stretch-x gap--xsmall">
+  {% render 'battery_bar', size: "progress-bar--small", range: range, dist_unit: dist_unit, limit: limit, battery: battery %}
+  {% render 'row', name: "CHARGING", value: charge_status, size: "label--base lg:label--large" %}
+  {% if charging %}
+  {% render 'row', name: "POWER", value: charge_power_text, size: "label--base lg:label--large" %}
+  {% if charge_eta_text %}{% render 'row', name: charge_eta_name, value: charge_eta_text, size: "label--base lg:label--large" %}{% endif %}
+  {% endif %}
+  </div>
+</div>
+</div>
+{% else %}
+{%- comment -%} Dashboard: the battery outlined at the top, the readings plain under it, one a row. {%- endcomment -%}
+{{ ts_style }}
+<style>
+  /* Up to sixteen text rows: a larger margin than the other views' (4 px a row plus 12). */
+  .ts-v { flex-direction: column; height: calc(100% - 72px); }
+  .screen--lg .ts-v { height: calc(100% - 80px); }
+  .ts-v .ts-cards { grid-template-columns: minmax(0, 1fr); }
+  /* As many readings as the column holds: three on the OG; on the X four, two in a remix's shorter sections, the
+     battery and one line in the shortest. */
+  .ts-v .ts-cards > :nth-child(n+4) { display: none; }
+  .screen--lg .ts-v .ts-cards > :nth-child(n+4) { display: flex; }
+  @container ts (max-height: 600px) { .screen--lg .ts-v .ts-cards > :nth-child(n+3) { display: none; } }
+  @container ts (max-height: 330px) { .screen--lg .ts-v .ts-cards { display: none; } .screen--lg .ts-v .ts-line { display: block; } }
+</style>
+<div class="layout layout--col layout--top layout--stretch-x">
+<div class="ts ts-v">
+  <div class="ts-box">{{ ts_battery }}</div>
+  <div class="ts-cards">{{ ts_security }}{{ ts_location }}{{ ts_drive }}{{ ts_climate }}</div>
+  {{ ts_line }}
+</div>
+</div>
+{% endcase %}
+{% endif %}
+{% render 'title_bar', car_name: car_name, status_line: status_line %}
+{% endif %}

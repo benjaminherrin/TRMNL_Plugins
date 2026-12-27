@@ -1,0 +1,73 @@
+---
+strategy: static
+no_screen_padding: 'no'
+dark_mode: 'no'
+# Nothing is fetched: the text is in the plugin's own settings (custom fields below).
+static_data: '{"text": true}'
+polling_verb: get
+polling_url: ''
+polling_headers: ''
+polling_body: ''
+framework_version: 3.4.7
+serverless_language: ''
+refresh_interval_floor: ''
+oauth_enabled: 'false'
+oauth_pkce_enabled: 'no'
+name: Text
+description: Markdown, sized to fill the screen
+refresh_interval: 60
+custom_fields:
+- keyname: about
+  field_type: author_bio
+  name: About
+  description: Shows the text below on the screen, written in Markdown (headings, bold, italics, lists, quotes, code,
+    links, images). With the size set to Fit, the text is drawn as large as the view allows.
+- keyname: content
+  field_type: text
+  name: Text
+  description: Markdown. A blank line starts a new paragraph; end a line with two spaces to break it.
+  placeholder: "# Today\n\n- **Pick up** the dry cleaning\n- Call *Sam* back"
+- keyname: title
+  field_type: string
+  name: Title
+  description: Shown in the title bar.
+  default: Text
+  optional: true
+- keyname: text_size
+  field_type: select
+  name: Text size
+  description: Fit draws the text as large as the view allows; the others are fixed sizes, and text past the bottom
+    is cut off.
+  options:
+  - Fit
+  - Small
+  - Medium
+  - Large
+  default: Fit
+  optional: true
+- keyname: alignment
+  field_type: select
+  name: Alignment
+  description: How the text lines up across the view.
+  options:
+  - Left
+  - Center
+  - Right
+  default: Left
+  optional: true
+- keyname: vertical_alignment
+  field_type: select
+  name: Vertical alignment
+  options:
+  - Top
+  - Middle
+  default: Top
+  optional: true
+- keyname: show_title_bar
+  field_type: select
+  name: Show title bar
+  options:
+  - 'yes'
+  - 'no'
+  default: 'yes'
+  optional: true

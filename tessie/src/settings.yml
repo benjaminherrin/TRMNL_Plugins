@@ -1,0 +1,57 @@
+---
+strategy: polling
+no_screen_padding: 'no'
+dark_mode: 'no'
+static_data: ''
+polling_verb: get
+framework_version: 3.4.6
+serverless_language: ''
+refresh_interval_floor: '15'
+polling_url: "https://api.tessie.com/{{ vin | strip | upcase }}/state\r\nhttps://api.tessie.com/{{ vin | strip | upcase }}/location\r\nhttps://api.tessie.com/{{ vin | strip | upcase }}/drives?limit=1&distance_format=mi\r\nhttps://api.tessie.com/battery_health?only_active=true"
+polling_headers: authorization=bearer {{ tessie_token | strip | url_encode }}
+polling_body: ''
+oauth_enabled: 'false'
+oauth_pkce_enabled: 'no'
+custom_fields:
+- keyname: author_bio
+  name: About This Plugin
+  field_type: author_bio
+  category: travel,personal
+  description: Shows a Tesla's battery, charging, locks, open doors and windows, climate, location, last drive, tire pressures and software updates, from <a href="https://tessie.com" class="underline">Tessie</a>. Each refresh reads Tessie's stored data, not live data from the car. Needs a Tessie account and a Tessie access token.
+- keyname: tessie_token
+  name: Tessie access token
+  field_type: password
+  description: Generate one in <a href="https://dash.tessie.com/settings/api" class="underline">Tessie's developer settings</a>. The token can also send commands to the car, so keep it private; this plugin only reads data.
+- keyname: vin
+  name: VIN
+  field_type: string
+  maxlength: 17
+  placeholder: 5YJ3E1EA1KF000000
+  description: The car's 17-character Vehicle Identification Number, shown for each car in the Tessie app.
+- keyname: layout_style
+  name: Layout
+  field_type: select
+  default: dashboard
+  options:
+  - Dashboard: dashboard
+  - Battery focus: battery
+  - Status list: list
+  - Trip and location: trip
+  description: Dashboard shows everything in panels; Battery focus puts the charge first; Status list shows every reading as a row; Trip and location puts the car's place and last drive first.
+- keyname: units
+  name: Units
+  field_type: select
+  default: auto
+  options:
+  - The car's display settings: auto
+  - Miles, °F, psi: imperial
+  - Kilometers, °C, bar: metric
+  description: Distances, temperatures and tire pressures.
+- keyname: show_location
+  name: Show location
+  field_type: boolean
+  default: true
+  description: The car's saved place name or street address. Turn off to keep the location off the screen.
+name: Tessie Car Status
+description: Battery, charging, locks and trips
+refresh_interval: 15

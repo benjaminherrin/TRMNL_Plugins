@@ -1,0 +1,162 @@
+{{ lp_full }}
+{%- comment -%}
+The TRMNL Frame (31.5", 2560 by 1440 at about 93 pixels an inch, six colours: black, white, red, green, blue, yellow):
+one design for every Layout choice, read from across a room, after TRMNL's own Frame pictures: a wide picture band on
+top (Tesla's render of the car, dithered by image-dither), and below it one quiet row: the charge as a very large figure
+over a slim gauge with the charge limit, the car's name and its lock state in two large lines, then columns under thin
+rules (a small label, a bold value, a light note). Red only for what needs attention. Shown only on the Frame
+(.screen--frame); every other screen keeps the layouts above, and the Frame hides them and the title bar. On a
+black-and-white Frame the colours become black (.screen--1bit). Fixed sizes suit one fixed screen (trmnlp lint leaves
+.screen--frame rules alone).
+{%- endcomment -%}
+<style>
+  .tf { display: none; }
+  .screen--frame .tf-standard:not(.lp-vs *), .screen--frame .tf ~ .title_bar { display: none; }
+  .screen--frame .tf { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 44px;
+    padding: 64px 72px 60px; box-sizing: border-box; color: #000;
+    font-family: var(--framework-typeface, "Inter Variable"), "Inter Variable", Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+  /* A line that hides what overflows it is at least 1.25 times its type tall, so the tails of g, y, p and q are not
+     cut (TRMNL's servers draw text taller than trmnlp; a car's name lost them at 1.02). */
+  /* The picture band: Tesla's 1920 by 1080 render, enlarged and moved so the car fills the band's middle. */
+  /* Clipped at its bottom only (above the readings): on the top and sides the picture runs into the view's padding
+     to the screen's edges, so the car's shadow is not cut at the margin (2026-12-20; the
+     render is transparent and its shadow fades out past the band's right edge). */
+  .screen--frame .tf-band { flex: 1; min-height: 0; position: relative; overflow: visible; clip-path: inset(-400px -400px 0 -400px); }
+  .screen--frame .tf-render { position: absolute; left: 50%; top: 50%; height: 150%; width: auto; transform: translate(calc(-42.5% + 40px), calc(-45% - 40px)); }
+  .screen--frame .tf-row { flex: none; display: flex; align-items: flex-start; gap: 48px; }
+  .screen--frame .tf-lead { flex: none; display: flex; align-items: flex-start; gap: 40px; }
+  .screen--frame .tf-figure { display: flex; flex-direction: column; gap: 22px; }
+  .screen--frame .tf-percent { font-size: 264px; font-weight: 600; line-height: 0.78; letter-spacing: -10px; font-variant-numeric: tabular-nums; }
+  .screen--frame .tf-gauge { width: 100%; height: 36px; display: block; }
+  .screen--frame .tf-title { display: flex; flex-direction: column; gap: 0; padding-top: 2px; width: 440px; }
+  .screen--frame .tf-name, .screen--frame .tf-lock { font-size: 92px; font-weight: 500; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen--frame .tf-state + .tf-state { margin-top: 0; }
+  .screen--frame .tf-state { font-size: 44px; line-height: 1.3; margin-top: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen--frame .tf-cols { flex: 1; min-width: 0; display: grid; grid-template-columns: 27fr 24fr 36fr 28fr; gap: 36px; }
+  .screen--frame .tf-col { min-width: 0; display: flex; flex-direction: column; gap: 2px; border-top: 5px solid #000; padding-top: 26px; }
+  .screen--frame .tf-label { font-size: 46px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen--frame .tf-value { font-size: 76px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen--frame .tf-note { font-size: 42px; line-height: 1.3; }
+  /* Small words after a value at the notes' size: "to" after the last drive's distance, f and r after the tires. */
+  .screen--frame .tf-to { font-size: 42px; font-weight: 400; }
+  .screen--frame .tf-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The car's name, large, light and italic, at the top left of the picture band (room at its right for the slant). */
+  .screen--frame .tf-carname { position: absolute; top: 0; left: 0; z-index: 1; max-width: 70%; font-size: 200px; font-weight: 300; font-style: italic; line-height: 1.25;
+    letter-spacing: -3px; padding-right: 0.12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen--frame .tf-empty { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 40px; }
+  /* Portrait: the band, the figure and the name, then the columns two by two. */
+  /* Landscape: the name 40 px in from the band's top left corner. */
+  .screen--frame:not(.screen--portrait) .tf-carname { top: 40px; left: 40px; }
+  /* A name over 12 characters ran across the car at 200 px: smaller, on two lines at most, clear of the car (left of
+     it in landscape). */
+  .screen--frame .tf-carname--long { font-size: 112px; letter-spacing: -1px; white-space: normal; display: -webkit-box;
+    -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 40%; }
+  .screen--frame.screen--portrait .tf-carname--long { max-width: 100%; }
+  .screen--frame.screen--portrait .tf-row { flex-direction: column; gap: 56px; }
+  .screen--frame.screen--portrait .tf-cols { width: 100%; grid-template-columns: 1fr 1fr; row-gap: 56px; }
+  .screen--frame.screen--portrait .tf-render { height: auto; width: 112%; transform: translate(-50%, -51%); }
+  /* The six colours, pure, so the panel draws them without dithering; black on a black-and-white Frame. */
+  /* A darker green: drawn as green dotted with black (the page is dithered, image-dither). */
+  .screen--frame .tf-good { fill: #00a000; }
+  .screen--frame .tf-warn { fill: #ff0; }
+  .screen--frame .tf-bad { fill: #f00; }
+  .screen--frame .tf-red { color: #f00; }
+  .screen--frame .tf-state.tf-red, .screen--frame .tf-state.tf-plug { white-space: normal; }
+  .screen--frame .tf-charging { font-weight: 600; }
+  /* The Charging column holds the time to the limit and the range: smaller values and notes. */
+  .screen--frame .tf-value.tf-small { font-size: 60px; }
+  .screen--frame .tf-note.tf-small { font-size: 36px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen--frame .tf-range { margin-top: 14px; }
+  .screen--frame.screen--1bit .tf-good, .screen--frame.screen--1bit .tf-warn, .screen--frame.screen--1bit .tf-bad { fill: #000; }
+  .screen--frame.screen--1bit .tf-red { color: #000; }
+</style>
+<div class="layout tf">
+{% if has_car == false %}
+  <div class="tf-empty">
+    <span class="tf-name">No data from Tessie</span>
+    <span class="tf-note">{% if car.error %}Tessie: {{ car.error }}{% else %}Check the Tessie access token and VIN in this plugin's settings.{% endif %}</span>
+  </div>
+{% else %}
+  <div class="tf-band"><span class="tf-carname{% if car_name.size > 12 %} tf-carname--long{% endif %}">{{ car_name }}</span><img class="tf-render image-dither" src="{{ tesla_render }}" alt="{{ car_name }}"></div>
+  <div class="tf-row">
+    <div class="tf-lead">
+      <div class="tf-figure">
+        <span class="tf-percent">{{ battery }}%</span>
+        <svg class="tf-gauge" viewBox="0 0 600 36" preserveAspectRatio="none" role="img" aria-label="Battery {{ battery }}%, limit {{ limit }}%">
+          <rect x="2" y="6" width="596" height="24" rx="12" fill="#fff" stroke="#000" stroke-width="4"/>
+          {% if gauge_fill > 0 %}<rect class="{{ battery_tone }}" x="6" y="10" width="{{ gauge_fill }}" height="16" rx="8"/>{% endif %}
+          {% if limit > 0 and limit < 100 %}<rect x="{{ gauge_limit }}" y="0" width="6" height="36" fill="#000"/>{% endif %}
+        </svg>
+      </div>
+      <div class="tf-title">
+        {% if locked %}<span class="tf-lock">Locked</span>{% else %}<span class="tf-lock tf-red">Unlocked</span>{% endif %}
+        {% if open_count > 0 %}<span class="tf-state tf-red">{{ open_text }}</span>{% endif %}
+        {%- comment -%} While plugged in, the charging status (2026-12-20): bold while it charges,
+        with the rate (the power is in the Charging column); otherwise Charge complete, Plugged in, not charging, and so on. {%- endcomment -%}
+        {% if plugged %}<span class="tf-state tf-plug{% if charging %} tf-charging{% endif %}">{{ charge_status }}{% if charging %} · +{{ rate }} {{ dist_unit }}/h{% endif %}</span>{% endif %}
+        <span class="tf-state">{{ car_state }}{% if car_state != "" and data_ago != "" %} · {% endif %}{{ data_ago }}</span>
+        <span class="tf-state">Sentry {% if sentry %}on{% else %}off{% endif %}</span>
+      </div>
+    </div>
+    <div class="tf-cols">
+      <div class="tf-col">
+        {%- comment -%} While it charges, the range stays (2026-12-20): the time to the limit and the
+        range, each at a smaller size so both fit the column. {%- endcomment -%}
+        {% if charging %}
+        <span class="tf-label">Charging</span>
+        <span class="tf-value tf-small">{% if charge_eta_text %}{{ charge_eta_text }}{% else %}{{ cs.charger_power | default: 0 }} kW{% endif %}</span>
+        <span class="tf-note tf-small">to {{ limit }}% · {{ cs.charger_power | default: 0 }} kW</span>
+        <span class="tf-value tf-small tf-range">{{ range }} {{ dist_unit }}</span>
+        <span class="tf-note tf-small">range</span>
+        {% else %}
+        <span class="tf-label">Range</span>
+        <span class="tf-value">{{ range }} {{ dist_unit }}</span>
+        {%- comment -%} The charge limit; the plugged-in status is in the column under Locked, not repeated here. {%- endcomment -%}
+        <span class="tf-note">Limit {{ limit }}%</span>
+        {% endif %}
+      </div>
+      <div class="tf-col">
+        <span class="tf-label">Inside</span>
+        <span class="tf-value">{% if inside != "" %}{{ inside }}°{% else %}--{% endif %}</span>
+        <span class="tf-note">{% if outside != "" %}{{ outside }}° outside{% endif %}{% if cl.is_climate_on == true %}{% if outside != "" %} · {% endif %}climate on{% endif %}</span>
+      </div>
+      <div class="tf-col">
+        <span class="tf-label">Last drive</span>
+        {% if has_drive %}
+        {%- comment -%} The destination on two lines: the street, then the city and state. Tessie's address is
+        "street, city, state ZIP[, country]"; the state part loses its ZIP code (a five-digit number, or ZIP+4). {%- endcomment -%}
+        {%- assign address_parts = drive.ending_location | default: "" | split: "," -%}
+        {%- assign drive_street = address_parts[0] | default: "" | strip -%}
+        {%- assign drive_city = address_parts[1] | default: "" | strip -%}
+        {%- assign drive_state = "" -%}
+        {%- assign words = address_parts[2] | default: "" | strip | split: " " -%}
+        {%- for word in words -%}
+          {%- assign digits = word | split: "-" | first -%}
+          {%- assign number = digits | plus: 0 -%}
+          {%- if number > 0 and digits.size == 5 -%}{%- continue -%}{%- endif -%}
+          {%- assign drive_state = drive_state | append: " " | append: word -%}
+        {%- endfor -%}
+        {%- assign drive_state = drive_state | strip -%}
+        {%- capture drive_place -%}{{ drive_city }}{% if drive_city != "" and drive_state != "" %}, {% endif %}{{ drive_state }}{%- endcapture -%}
+        <span class="tf-value">{{ drive_distance }} {{ dist_unit }}{% if show_location and drive_street != "" %} <span class="tf-to">to</span>{% endif %}</span>
+        {% if show_location and drive_street != "" %}<span class="tf-note tf-line">{{ drive_street }}</span>{% if drive_place != "" %}<span class="tf-note tf-line">{{ drive_place }}</span>{% endif %}{% endif %}
+        <span class="tf-note">{{ drive_energy }} kWh · {{ drive_ago }}</span>
+        {% else %}
+        <span class="tf-value">None yet</span>
+        {% endif %}
+      </div>
+      <div class="tf-col">
+        <span class="tf-label">Tires · {{ pressure_unit }}</span>
+        {% if has_tires %}
+        <span class="tf-value">{{ tire_fl }} · {{ tire_fr }} <span class="tf-to">f</span></span>
+        <span class="tf-value">{{ tire_rl }} · {{ tire_rr }} <span class="tf-to">r</span></span>
+        {% else %}
+        <span class="tf-value">No reading</span>
+        {% endif %}
+        {% if update_waiting %}<span class="tf-note tf-red">Update {{ update_version }}</span>{% endif %}
+      </div>
+    </div>
+  </div>
+{% endif %}
+</div>
+{% render 'title_bar', car_name: car_name, status_line: status_line %}

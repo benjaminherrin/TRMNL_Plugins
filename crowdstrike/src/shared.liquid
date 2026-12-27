@@ -1,0 +1,146 @@
+{%- assign has_data = false -%}
+{%- if cs_ready and hosts -%}{%- assign has_data = true -%}{%- endif -%}
+
+{%- capture no_data -%}
+<div class="layout layout--col layout--center gap--small">
+  <span class="title title--large text--center">Waiting for CrowdStrike data</span>
+  <span class="label label--large label--gray 1bit:text--black text--center">{% if needs_setup %}Enter an API client ID and secret in the plugin's settings.{% else %}The first reading arrives at the next refresh.{% endif %}</span>
+</div>
+{%- endcapture -%}
+
+{% template title_bar %}
+<div class="title_bar">
+  <span class="title">CrowdStrike</span>
+  <span class="instance">Falcon{% if updated_at %} · {{ updated_at }}{% endif %}</span>
+</div>
+{% endtemplate %}
+
+{%- comment -%} An open alert or a degraded sensor: a black box over the middle of the screen with the alerts'
+text, white on black so it reads from across the room on both the 1-bit OG and the X. {%- endcomment -%}
+{% template alert_box %}
+{% if alert_active %}
+<div style="position: absolute; top: 12%; left: 8%; width: 84%; height: 70%; z-index: 100; box-sizing: border-box; padding: 3%; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4%;">
+  <span class="title title--xlarge lg:title--xxlarge text--center" style="color: #fff;">! {{ alert_title }}</span>
+  {% for line in alert_lines %}<span class="label label--large lg:label--xlarge text--center" style="color: #fff;" data-clamp="2">{{ line }}</span>{% endfor %}
+  {% if alert_more > 0 %}<span class="label label--base lg:label--large text--center" style="color: #fff;">+{{ alert_more }} more in the Falcon console</span>{% endif %}
+</div>
+{% endif %}
+{% endtemplate %}
+
+{%- comment -%} Stale data, as in the other plugins: 30+ minutes without an update. {%- endcomment -%}
+{%- assign data_age = 0 -%}
+{%- if updated_epoch and trmnl.system.timestamp_utc -%}{%- assign data_age = trmnl.system.timestamp_utc | minus: updated_epoch -%}{%- endif -%}
+{%- assign data_stale = false -%}
+{%- if data_age > 1800 -%}{%- assign data_stale = true -%}{%- endif -%}
+
+{% template stale_overlay %}
+{% if stale %}
+<div style="position: absolute; top: 17.5%; left: 17.5%; width: 65%; height: 65%; z-index: 90; box-sizing: border-box; padding: 4%; background: #000; display: flex; align-items: center; justify-content: center;">
+  <span class="title {{ size }} text--center" style="color: #fff;">No update since {{ stamp }}</span>
+</div>
+{% endif %}
+{% endtemplate %}
+
+{%- comment -%} The plugin is designed for the full screen only; the smaller views show one line. {%- endcomment -%}
+{% template summary %}
+{% if has_data %}
+<div class="layout layout--col layout--center gap--small">
+  <span class="value value--large value--tnums">{{ hosts_online }}/{{ hosts_total }} online</span>
+  <span class="label label--base text--center">{% if alerts_open > 0 %}{{ alerts_open }} OPEN ALERTS{% else %}No open alerts{% endif %}</span>
+  <span class="label label--small label--gray 1bit:text--black text--center">Full screen view only</span>
+</div>
+{% else %}{{ no_data }}{% endif %}
+{% endtemplate %}
+{%- comment -%}
+The X under LaraPaper: TRMNL's own servers mark the X's screen `screen--lg`, which the X rules here and the framework's
+`lg:` classes need; LaraPaper marks it only `screen--v2`. This adds the class on the X when its scale is regular or
+smaller (set in LaraPaper's device settings), as TRMNL draws it; at LaraPaper's default (xxlarge) the text is already
+larger and the X rules would overflow, so nothing changes there. The same in every plugin's shared.liquid.
+{%- endcomment -%}
+<script data-lp-lg-shim>(function () { var s = (document.currentScript && document.currentScript.closest('.screen')) || document.querySelector('.screen');
+  if (s && s.classList.contains('screen--v2') && !/\bscreen--scale-(large|xlarge|xxlarge)\b/.test(s.className)) s.classList.add('screen--lg'); })();</script>
+{%- comment -%} The full layout, shown by full.liquid and by the Frame's split views. {%- endcomment -%}
+{%- capture lp_full -%}
+{% if has_data == false %}
+  {{ no_data }}
+{% else %}
+<div class="layout layout--col layout--top layout--stretch-x gap--small lg:gap--large">
+  <div class="grid grid--cols-4 gap--small lg:gap--large w--full border--h-black pb--2">
+    <div class="flex flex--col gap--xsmall">
+      <span class="label label--base lg:label--large text--bold label--gray 1bit:text--black">HOSTS ONLINE</span>
+      <span class="value value--xxlarge lg:value--xxxlarge value--tnums">{{ hosts_online }}/{{ hosts_total }}</span>
+    </div>
+    <div class="flex flex--col gap--xsmall border--v-20 px--2 lg:px--3">
+      <span class="label label--base lg:label--large text--bold label--gray 1bit:text--black">OPEN ALERTS</span>
+      <span class="value value--xxlarge lg:value--xxxlarge value--tnums">{{ alerts_open }}</span>
+    </div>
+    <div class="flex flex--col gap--xsmall border--v-20 px--2 lg:px--3">
+      <span class="label label--base lg:label--large text--bold label--gray 1bit:text--black">ALERTS · 30 DAYS</span>
+      <span class="value value--xxlarge lg:value--xxxlarge value--tnums">{{ alerts_30d }}</span>
+    </div>
+    <div class="flex flex--col gap--xsmall">
+      <span class="label label--base lg:label--large text--bold label--gray 1bit:text--black">SENSORS ON TARGET</span>
+      <span class="value value--xxlarge lg:value--xxxlarge value--tnums">{{ sensors_on_target }}/{{ hosts_total }}</span>
+    </div>
+  </div>
+  {%- comment -%} One column per host, at most four; a platform with no host yet shows what it will get. The
+  status is a large value under the name, readable at a distance; seven rows at most below it (Last scan last, on
+  Windows and Mac only), no row padding and no
+  platform line on the OG: TRMNL renders labels taller than trmnlp. {%- endcomment -%}
+  {%- assign columns = hosts | size -%}
+  <div class="grid grid--cols-{{ columns }} gap--small lg:gap--large w--full">
+    {% for host in hosts %}
+    <div class="flex flex--col gap--xsmall w--full{% unless forloop.first %} border--v-20 pl--2 lg:pl--3{% endunless %}">
+      <div class="flex flex--col w--full border--h-black">
+        <span class="title title--base lg:title--xlarge" data-clamp="1">{% if host.attention %}! {% endif %}{{ host.name }}</span>
+        <span class="label label--small lg:label--large label--gray 1bit:text--black hidden lg:block" data-clamp="1">{{ host.platform }} · {{ host.os }}</span>
+      </div>
+      {% if host.waiting %}
+        <span class="value value--small lg:value--large">Waiting</span>
+        <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Prevention</span><span class="label label--base lg:label--xlarge">{{ host.prevention }}</span></div>
+        <span class="label label--small lg:label--large label--gray 1bit:text--black">Appears within 10 minutes of its sensor registering</span>
+      {% else %}
+        <span class="value value--small lg:value--large">{% if host.status != "Online" %}! {% endif %}{{ host.status }}</span>
+        <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Last seen</span><span class="label label--base lg:label--xlarge">{{ host.seen }}</span></div>
+        <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Sensor</span><span class="label label--base lg:label--xlarge value--tnums">{{ host.sensor }}{% if host.channel != "" %} {{ host.channel }}{% endif %}</span></div>
+        <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Version</span><span class="label label--base lg:label--xlarge">{% if host.sensor_state == "Update pending" %}! {% endif %}{{ host.sensor_state }}</span></div>
+        <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Prevention</span><span class="label label--base lg:label--xlarge value--tnums">{{ host.prevention }}</span></div>
+        <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Uninstall lock</span><span class="label label--base lg:label--xlarge">{{ host.uninstall }}</span></div>
+        <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Alerts 30d</span><span class="label label--base lg:label--xlarge value--tnums">{{ host.alerts }}{% if host.open > 0 %} · {{ host.open }} open{% endif %}</span></div>
+        {% if host.scan != "" %}<div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Last scan</span><span class="label label--base lg:label--xlarge">{{ host.scan }}</span></div>{% endif %}
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% if api_errors != "" %}<span class="label label--small lg:label--base">! API sections unavailable: {{ api_errors }}</span>{% endif %}
+</div>
+{% endif %}
+{% render 'title_bar', updated_at: updated_at %}
+{% render 'stale_overlay', stale: data_stale, stamp: updated_stamp, size: "title--xlarge" %}
+{% render 'alert_box', alert_active: alert_active, alert_title: alert_title, alert_lines: alert_lines, alert_more: alert_more %}
+{%- endcapture -%}
+{%- comment -%}
+The Frame's split views: a half or a quarter of its 2560 by 1440 has about as many pixels as a whole OG or X, so each
+shows the plugin's full layout (lp_full, which full.liquid shows on every other screen), drawn as an X screen
+(screen--v2 screen--lg, at least 1040 by 780, in the slot's shape) in an iframe, zoomed to fill the slot. An iframe,
+not a nested screen: the framework's rules for the slot (its layout's height and padding, its small title bar) reached
+into a nested screen, and LaraPaper strips a view class out of plugin markup. The same in every
+plugin's shared.liquid.
+{%- endcomment -%}
+{%- capture lp_frame_split -%}
+<style>
+  .view:has(> .lp-fs) { position: relative; }
+  .lp-fs { position: absolute; inset: 0; overflow: hidden; }
+  .lp-fs > iframe { position: absolute; top: 0; left: 0; border: 0; margin: 0; padding: 0; background: #fff; }
+</style>
+<div class="lp-fs"><template>{{ lp_full }}{{ lp_full_title }}</template><script>(function () {
+  var host = document.currentScript.parentNode, tpl = host.querySelector('template'), r = host.getBoundingClientRect();
+  var z = Math.min(r.width / 1040, r.height / 780), w = Math.round(r.width / z), h = Math.round(r.height / z);
+  var head = Array.prototype.map.call(document.querySelectorAll('head link[rel="stylesheet"], head script[src]'), function (e) { return e.outerHTML; }).join('');
+  var vars = '--screen-w:' + w + 'px;--screen-h:' + h + 'px;--full-w:' + w + 'px;--full-h:' + h + 'px;--pixel-ratio:1;--dither-pixel-ratio:1;--device-ui-scale:1.0;--gap-scale:1.0';
+  var f = document.createElement('iframe');
+  f.setAttribute('scrolling', 'no'); f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.zoom = z;
+  f.srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8">' + head + '<style>html,body{margin:0;background:#fff}</style></head><body class="environment trmnl">'
+    + '<div class="screen screen--v2 screen--lg screen--4bit" style="' + vars + '"><div class="vi' + 'ew vi' + 'ew--full">' + tpl.innerHTML + '</div></div></body></html>';
+  host.appendChild(f); })();</script></div>
+{%- endcapture -%}

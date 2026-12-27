@@ -1,0 +1,104 @@
+---
+strategy: polling
+no_screen_padding: 'no'
+dark_mode: 'no'
+static_data: ''
+polling_verb: get
+# The link fields, one per line (an empty one is skipped); webcal:// is Apple's name for https://.
+# The links field as it is: LaraPaper polls each line (blank ones skipped); webcal:// is Apple's name for https://.
+polling_url: '{{ ics_urls | replace: "webcal://", "https://" | replace: "WEBCAL://", "https://" }}'
+polling_headers: 'Accept=text/calendar'
+polling_body: ''
+framework_version: 3.4.7
+serverless_language: js
+refresh_interval_floor: '5'
+oauth_enabled: 'false'
+oauth_pkce_enabled: 'no'
+name: Calendar
+description: Today's events from Apple and Outlook calendar links
+refresh_interval: 15
+custom_fields:
+- keyname: about
+  field_type: author_bio
+  name: About
+  description: Today's events from one or more calendar links, merged into one agenda. In iCloud, turn on Public
+    Calendar in a calendar's sharing settings and copy its webcal:// link; in Outlook, Settings, Calendar, Shared
+    calendars, Publish a calendar, and copy the ICS link. Anyone with a link can read that calendar.
+- keyname: ics_urls
+  field_type: text
+  name: Calendar links
+  description: One ICS link per line (webcal:// or https://), from iCloud or Outlook.
+  placeholder: webcal://p01-caldav.icloud.com/published/2/...
+- keyname: calendar_names
+  field_type: text
+  name: Calendar names
+  description: Optional. One name per line, in the same order as the links; shown beside each event when there is
+    more than one calendar (Calendar 1, Calendar 2, ... when left out).
+  optional: true
+- keyname: title
+  field_type: string
+  name: Title
+  description: Shown in the title bar.
+  default: Calendar
+  optional: true
+- keyname: time_format
+  field_type: select
+  name: Time format
+  options:
+  - 24-hour
+  - 12-hour
+  default: 24-hour
+  optional: true
+- keyname: include_past
+  field_type: select
+  name: Include past events
+  description: Events that have ended today, shown gray.
+  options:
+  - 'yes'
+  - 'no'
+  default: 'yes'
+  optional: true
+- keyname: show_title_bar
+  field_type: select
+  name: Show title bar
+  options:
+  - 'yes'
+  - 'no'
+  default: 'yes'
+  optional: true
+- keyname: show_time
+  field_type: select
+  name: Show time
+  description: The start and end time of each event.
+  options:
+  - 'yes'
+  - 'no'
+  default: 'yes'
+  optional: true
+- keyname: show_description
+  field_type: select
+  name: Show details
+  description: The first line of each event's notes, beside its title.
+  options:
+  - 'yes'
+  - 'no'
+  default: 'yes'
+  optional: true
+- keyname: show_mode
+  field_type: select
+  name: Show online or in person
+  description: Online when the event has a URL or a meeting link (Teams, Zoom, Meet, Webex, FaceTime); in person
+    when it has a location.
+  options:
+  - 'yes'
+  - 'no'
+  default: 'yes'
+  optional: true
+- keyname: show_location
+  field_type: select
+  name: Show location
+  options:
+  - 'yes'
+  - 'no'
+  default: 'yes'
+  optional: true
