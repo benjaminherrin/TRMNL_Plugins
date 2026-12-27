@@ -1,0 +1,22 @@
+{
+ "results": [
+  {
+   "id": 1,
+   "started_at": 1795985000,
+   "ended_at": 1795987200,
+   "starting_location": "Office Park, Springfield",
+   "ending_location": "100 Example Street, Springfield",
+   "starting_battery": 86,
+   "ending_battery": 81,
+   "odometer_distance": 12.43,
+   "energy_used": 3.14,
+   "average_inside_temperature": 21,
+   "average_outside_temperature": 9,
+   "average_speed": 31,
+   "max_speed": 64,
+   "rated_range_used": 14.2,
+   "autopilot_distance": 0,
+   "tag": null
+  }
+ ]
+}

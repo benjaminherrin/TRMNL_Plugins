@@ -59,13 +59,38 @@ larger and the X rules would overflow, so nothing changes there. The same in eve
 {%- endcomment -%}
 <script data-lp-lg-shim>(function () { var s = (document.currentScript && document.currentScript.closest('.screen')) || document.querySelector('.screen');
   if (s && s.classList.contains('screen--v2') && !/\bscreen--scale-(large|xlarge|xxlarge)\b/.test(s.className)) s.classList.add('screen--lg'); })();</script>
+{%- comment -%}
+A 1-bit screen's pixel font breaks up when a text starts between two pixels (thin or missing strokes): moves each text
+there to a whole pixel, once now and once loaded. The same in the Calendar, Tessie and CrowdStrike plugins.
+{%- endcomment -%}
+{%- capture whole_pixels -%}
+<script>(function () {
+  function snap() { document.querySelectorAll('.screen--1bit .label, .screen--1bit .title, .screen--1bit .description, .screen--1bit .value').forEach(function (el) {
+    if (!el.firstChild || el.firstChild.nodeType !== 3 || !el.offsetWidth) return;
+    el.style.position = 'relative'; el.style.left = '0';
+    var range = document.createRange(); range.selectNodeContents(el.firstChild);
+    var x = range.getBoundingClientRect().left; el.style.left = (Math.round(x) - x) + 'px';
+  }); }
+  snap(); window.addEventListener('load', snap);
+})();</script>
+{%- endcapture -%}
 {%- comment -%} The full layout, shown by full.liquid and by the Frame's split views. {%- endcomment -%}
 {%- capture lp_full -%}
 {% if has_data == false %}
   {{ no_data }}
 {% else %}
+<style>
+  /* Portrait: four totals in a row need smaller figures (at full size they ran into each other and were cut), and the
+     hosts go two to a row, so a row's label and value do not meet. */
+  .screen--portrait .cs-totals > div { justify-content: space-between; }
+  .screen--portrait .cs-totals .value { font-size: 48px !important; line-height: 1.1 !important; }
+  .screen--portrait.screen--lg .cs-totals .value { font-size: 88px !important; }
+  .screen--portrait .cs-hosts { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; row-gap: 20px !important; }
+  .screen--portrait .cs-hosts > :nth-child(odd) { padding-left: 0 !important; border-left: 0 !important; background-image: none !important; }
+  .screen--portrait .cs-hosts > :nth-child(odd)::before, .screen--portrait .cs-hosts > :nth-child(odd)::after { display: none !important; }
+</style>
 <div class="layout layout--col layout--top layout--stretch-x gap--small lg:gap--large">
-  <div class="grid grid--cols-4 gap--small lg:gap--large w--full border--h-black pb--2">
+  <div class="cs-totals grid grid--cols-4 gap--small lg:gap--large w--full border--h-black pb--2">
     <div class="flex flex--col gap--xsmall">
       <span class="label label--base lg:label--large text--bold label--gray 1bit:text--black">HOSTS ONLINE</span>
       <span class="value value--xxlarge lg:value--xxxlarge value--tnums">{{ hosts_online }}/{{ hosts_total }}</span>
@@ -86,9 +111,9 @@ larger and the X rules would overflow, so nothing changes there. The same in eve
   {%- comment -%} One column per host, at most four; a platform with no host yet shows what it will get. The
   status is a large value under the name, readable at a distance; seven rows at most below it (Last scan last, on
   Windows and Mac only), no row padding and no
-  platform line on the OG: TRMNL renders labels taller than trmnlp. {%- endcomment -%}
+  platform line on the OG. {%- endcomment -%}
   {%- assign columns = hosts | size -%}
-  <div class="grid grid--cols-{{ columns }} gap--small lg:gap--large w--full">
+  <div class="cs-hosts grid grid--cols-{{ columns }} gap--small lg:gap--large w--full">
     {% for host in hosts %}
     <div class="flex flex--col gap--xsmall w--full{% unless forloop.first %} border--v-20 pl--2 lg:pl--3{% endunless %}">
       <div class="flex flex--col w--full border--h-black">
@@ -98,7 +123,7 @@ larger and the X rules would overflow, so nothing changes there. The same in eve
       {% if host.waiting %}
         <span class="value value--small lg:value--large">Waiting</span>
         <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Prevention</span><span class="label label--base lg:label--xlarge">{{ host.prevention }}</span></div>
-        <span class="label label--small lg:label--large label--gray 1bit:text--black">Appears within 10 minutes of its sensor registering</span>
+        <span class="label label--small lg:label--large label--gray 1bit:text--black">Appears at the next refresh after its sensor registers</span>
       {% else %}
         <span class="value value--small lg:value--large">{% if host.status != "Online" %}! {% endif %}{{ host.status }}</span>
         <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Last seen</span><span class="label label--base lg:label--xlarge">{{ host.seen }}</span></div>
@@ -118,6 +143,7 @@ larger and the X rules would overflow, so nothing changes there. The same in eve
 {% render 'title_bar', updated_at: updated_at %}
 {% render 'stale_overlay', stale: data_stale, stamp: updated_stamp, size: "title--xlarge" %}
 {% render 'alert_box', alert_active: alert_active, alert_title: alert_title, alert_lines: alert_lines, alert_more: alert_more %}
+{{ whole_pixels }}
 {%- endcapture -%}
 {%- comment -%}
 The Frame's split views: a half or a quarter of its 2560 by 1440 has about as many pixels as a whole OG or X, so each

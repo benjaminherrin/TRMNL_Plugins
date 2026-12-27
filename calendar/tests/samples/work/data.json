@@ -1,0 +1,124 @@
+{
+ "IDX_0": {
+  "ical": [
+   {
+    "SUMMARY": "Daily stand-up",
+    "DTSTART": "2026-12-22T09:00:00-05:00",
+    "DTEND": "2026-12-22T09:15:00-05:00",
+    "all_day": false,
+    "LOCATION": "Zoom",
+    "DESCRIPTION": "Yesterday, today, blockers"
+   },
+   {
+    "SUMMARY": "Daily stand-up",
+    "DTSTART": "2026-12-23T09:00:00-05:00",
+    "DTEND": "2026-12-23T09:15:00-05:00",
+    "all_day": false,
+    "LOCATION": "Zoom",
+    "DESCRIPTION": "Yesterday, today, blockers"
+   },
+   {
+    "SUMMARY": "Daily stand-up",
+    "DTSTART": "2026-12-28T09:00:00-05:00",
+    "DTEND": "2026-12-28T09:15:00-05:00",
+    "all_day": false,
+    "LOCATION": "Zoom",
+    "DESCRIPTION": "Yesterday, today, blockers"
+   },
+   {
+    "SUMMARY": "Daily stand-up",
+    "DTSTART": "2026-12-29T09:00:00-05:00",
+    "DTEND": "2026-12-29T09:15:00-05:00",
+    "all_day": false,
+    "LOCATION": "Zoom",
+    "DESCRIPTION": "Yesterday, today, blockers"
+   },
+   {
+    "SUMMARY": "Daily stand-up",
+    "DTSTART": "2026-12-30T09:00:00-05:00",
+    "DTEND": "2026-12-30T09:15:00-05:00",
+    "all_day": false,
+    "LOCATION": "Zoom",
+    "DESCRIPTION": "Yesterday, today, blockers"
+   },
+   {
+    "SUMMARY": "Design review",
+    "DTSTART": "2026-12-22T13:00:00-05:00",
+    "DTEND": "2026-12-22T14:00:00-05:00",
+    "all_day": false,
+    "LOCATION": "Room 4",
+    "DESCRIPTION": "Checkout flow, second round"
+   },
+   {
+    "SUMMARY": "1:1",
+    "DTSTART": "2026-12-22T15:00:00-05:00",
+    "DTEND": "2026-12-22T15:30:00-05:00",
+    "all_day": false,
+    "LOCATION": "Microsoft Teams"
+   },
+   {
+    "SUMMARY": "Quarter close",
+    "DTSTART": "2026-12-23T14:00:00-05:00",
+    "DTEND": "2026-12-23T15:00:00-05:00",
+    "all_day": false,
+    "LOCATION": "Zoom"
+   },
+   {
+    "SUMMARY": "Office closed",
+    "DTSTART": "2026-12-24T00:00:00+00:00",
+    "DTEND": "2026-12-26T00:00:00+00:00",
+    "all_day": true
+   },
+   {
+    "SUMMARY": "Roadmap draft due",
+    "DTSTART": "2026-12-29T00:00:00+00:00",
+    "DTEND": "2026-12-30T00:00:00+00:00",
+    "all_day": true
+   },
+   {
+    "SUMMARY": "Planning",
+    "DTSTART": "2026-12-29T10:00:00-05:00",
+    "DTEND": "2026-12-29T11:30:00-05:00",
+    "all_day": false,
+    "LOCATION": "Room 2",
+    "DESCRIPTION": "Next quarter's goals"
+   },
+   {
+    "SUMMARY": "Vendor call",
+    "DTSTART": "2026-12-30T16:00:00-05:00",
+    "DTEND": "2026-12-30T16:30:00-05:00",
+    "all_day": false,
+    "LOCATION": "Zoom"
+   }
+  ]
+ },
+ "IDX_1": {
+  "ical": [
+   {
+    "SUMMARY": "On call: primary",
+    "DTSTART": "2026-12-22T18:00:00-05:00",
+    "DTEND": "2026-12-23T06:00:00-05:00",
+    "all_day": false
+   },
+   {
+    "SUMMARY": "Release window",
+    "DTSTART": "2026-12-23T20:00:00-05:00",
+    "DTEND": "2026-12-23T21:00:00-05:00",
+    "all_day": false,
+    "DESCRIPTION": "API and dashboard"
+   },
+   {
+    "SUMMARY": "On call: backup",
+    "DTSTART": "2026-12-28T00:00:00+00:00",
+    "DTEND": "2026-12-29T00:00:00+00:00",
+    "all_day": true
+   },
+   {
+    "SUMMARY": "Change freeze",
+    "DTSTART": "2026-12-24T00:00:00+00:00",
+    "DTEND": "2026-12-31T00:00:00+00:00",
+    "all_day": true
+   }
+  ]
+ }
+}

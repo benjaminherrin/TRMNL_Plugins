@@ -1,0 +1,75 @@
+{
+ "vin": "5YJ3E1EA1KF000000",
+ "display_name": "Ember",
+ "state": "online",
+ "in_service": false,
+ "charge_state": {
+  "timestamp": 1795990000000,
+  "battery_level": 78,
+  "usable_battery_level": 77,
+  "battery_range": 241.6,
+  "est_battery_range": 198.3,
+  "ideal_battery_range": 241.6,
+  "charge_limit_soc": 80,
+  "charging_state": "Charging",
+  "minutes_to_full_charge": 25,
+  "time_to_full_charge": 0.42,
+  "charger_power": 7,
+  "charge_rate": 28.4,
+  "charger_voltage": 240,
+  "charger_actual_current": 32,
+  "charge_port_door_open": true,
+  "charge_port_latch": "Engaged",
+  "conn_charge_cable": "SAE"
+ },
+ "climate_state": {
+  "timestamp": 1795990000000,
+  "inside_temp": 21.4,
+  "outside_temp": 8.5,
+  "is_climate_on": false
+ },
+ "drive_state": {
+  "timestamp": 1795990000000,
+  "shift_state": null,
+  "speed": null
+ },
+ "gui_settings": {
+  "gui_distance_units": "mi/hr",
+  "gui_temperature_units": "F",
+  "gui_charge_rate_units": "mi/hr"
+ },
+ "vehicle_config": {
+  "car_type": "modely",
+  "exterior_color": "DeepBlue",
+  "wheel_type": "Apollo19"
+ },
+ "vehicle_state": {
+  "timestamp": 1795990000000,
+  "locked": true,
+  "sentry_mode": true,
+  "df": 0,
+  "dr": 0,
+  "pf": 0,
+  "pr": 0,
+  "fd_window": 0,
+  "fp_window": 0,
+  "rd_window": 0,
+  "rp_window": 0,
+  "ft": 0,
+  "rt": 0,
+  "odometer": 23456.7,
+  "car_version": "2026.44.1 0123456789ab",
+  "vehicle_name": "Ember",
+  "software_update": {
+   "status": "",
+   "version": " ",
+   "install_perc": 1,
+   "download_perc": 0,
+   "expected_duration_sec": 2700
+  },
+  "tpms_pressure_fl": 2.9,
+  "tpms_pressure_fr": 2.9,
+  "tpms_pressure_rl": 2.85,
+  "tpms_pressure_rr": 2.875
+ }
+}

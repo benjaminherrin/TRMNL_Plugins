@@ -1,0 +1,105 @@
+{
+ "IDX_0": {
+  "ical": [
+   {
+    "SUMMARY": "Yesterday's thing that should not appear",
+    "DTSTART": "2026-12-21T10:00:00-05:00",
+    "DTEND": "2026-12-21T11:00:00-05:00",
+    "all_day": false
+   },
+   {
+    "SUMMARY": "Library book due",
+    "DTSTART": "2026-12-22T00:00:00+00:00",
+    "DTEND": "2026-12-23T00:00:00+00:00",
+    "all_day": true
+   },
+   {
+    "SUMMARY": "Team stand-up, daily",
+    "DTSTART": "2026-12-22T09:00:00-05:00",
+    "DTEND": "2026-12-22T09:30:00-05:00",
+    "all_day": false,
+    "LOCATION": "Room 4",
+    "DESCRIPTION": "Daily sync with the team"
+   },
+   {
+    "SUMMARY": "Planning (moved)",
+    "DTSTART": "2026-12-22T16:00:00-05:00",
+    "DTEND": "2026-12-22T16:30:00-05:00",
+    "all_day": false,
+    "DESCRIPTION": "Next sprint's goals\nSecond line not shown"
+   },
+   {
+    "SUMMARY": "Team stand-up, daily",
+    "DTSTART": "2026-12-24T09:00:00-05:00",
+    "DTEND": "2026-12-24T09:30:00-05:00",
+    "all_day": false,
+    "LOCATION": "Room 4",
+    "DESCRIPTION": "Daily sync with the team"
+   },
+   {
+    "SUMMARY": "Lunch that was called off",
+    "STATUS": "CANCELLED",
+    "DTSTART": "2026-12-22T12:00:00-05:00",
+    "DTEND": "2026-12-22T13:00:00-05:00",
+    "all_day": false
+   }
+  ]
+ },
+ "IDX_1": {
+  "ical": [
+   {
+    "SUMMARY": "Daily check-in",
+    "DTSTART": "2026-12-20T15:30:00+00:00",
+    "DTEND": "2026-12-20T15:45:00+00:00",
+    "all_day": false
+   },
+   {
+    "SUMMARY": "Daily check-in",
+    "DTSTART": "2026-12-21T15:30:00+00:00",
+    "DTEND": "2026-12-21T15:45:00+00:00",
+    "all_day": false
+   },
+   {
+    "SUMMARY": "Overnight on-call",
+    "DTSTART": "2026-12-21T22:00:00-05:00",
+    "DTEND": "2026-12-22T06:00:00-05:00",
+    "all_day": false
+   },
+   {
+    "SUMMARY": "Monthly all-hands",
+    "DTSTART": "2026-12-22T11:00:00-05:00",
+    "DTEND": "2026-12-22T12:00:00-05:00",
+    "all_day": false,
+    "DESCRIPTION": "Quarter review and questions",
+    "URL": "https://zoom.example.invalid/j/1"
+   },
+   {
+    "SUMMARY": "Review with the west coast",
+    "DTSTART": "2026-12-22T08:00:00-08:00",
+    "DTEND": "2026-12-22T09:00:00-08:00",
+    "all_day": false,
+    "LOCATION": "Microsoft Teams Meeting",
+    "DESCRIPTION": "________________________________________________________________________________\nMicrosoft Teams meeting\nJoin on your computer\nhttps://teams.example.invalid/l/meetup-join/x"
+   },
+   {
+    "SUMMARY": "Late deploy",
+    "DTSTART": "2026-12-22T23:00:00-05:00",
+    "DTEND": "2026-12-23T01:00:00-05:00",
+    "all_day": false,
+    "DESCRIPTION": "Release window for the API"
+   },
+   {
+    "SUMMARY": "Daily check-in",
+    "DTSTART": "2026-12-23T15:30:00+00:00",
+    "DTEND": "2026-12-23T15:45:00+00:00",
+    "all_day": false
+   },
+   {
+    "SUMMARY": "Daily check-in",
+    "DTSTART": "2026-12-24T15:30:00+00:00",
+    "DTEND": "2026-12-24T15:45:00+00:00",
+    "all_day": false
+   }
+  ]
+ }
+}

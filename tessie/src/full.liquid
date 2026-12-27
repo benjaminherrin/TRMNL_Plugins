@@ -17,12 +17,15 @@ black-and-white Frame the colours become black (.screen--1bit). Fixed sizes suit
     font-family: var(--framework-typeface, "Inter Variable"), "Inter Variable", Inter, sans-serif; -webkit-font-smoothing: antialiased; }
   /* A line that hides what overflows it is at least 1.25 times its type tall, so the tails of g, y, p and q are not
      cut (TRMNL's servers draw text taller than trmnlp; a car's name lost them at 1.02). */
-  /* The picture band: Tesla's 1920 by 1080 render, enlarged and moved so the car fills the band's middle. */
+  /* The picture band: Tesla's 1920 by 1080 render, enlarged and moved so that the car, not the picture, is always the same
+     size and in the same place: the bodies are drawn at different sizes (--s, and --x and --y, the car's middle in the
+     picture; shared.liquid). */
   /* Clipped at its bottom only (above the readings): on the top and sides the picture runs into the view's padding
      to the screen's edges, so the car's shadow is not cut at the margin (2026-12-20; the
      render is transparent and its shadow fades out past the band's right edge). */
   .screen--frame .tf-band { flex: 1; min-height: 0; position: relative; overflow: visible; clip-path: inset(-400px -400px 0 -400px); }
-  .screen--frame .tf-render { position: absolute; left: 50%; top: 50%; height: 150%; width: auto; transform: translate(calc(-42.5% + 40px), calc(-45% - 40px)); }
+  .screen--frame .tf-render { position: absolute; left: calc(50% + 206px); top: calc(50% - 6px); height: calc(150% * var(--s)); width: auto; max-width: none;
+    transform: translate(calc(-1% * var(--x)), calc(-1% * var(--y))); }
   .screen--frame .tf-row { flex: none; display: flex; align-items: flex-start; gap: 48px; }
   .screen--frame .tf-lead { flex: none; display: flex; align-items: flex-start; gap: 40px; }
   .screen--frame .tf-figure { display: flex; flex-direction: column; gap: 22px; }
@@ -54,7 +57,7 @@ black-and-white Frame the colours become black (.screen--1bit). Fixed sizes suit
   .screen--frame.screen--portrait .tf-carname--long { max-width: 100%; }
   .screen--frame.screen--portrait .tf-row { flex-direction: column; gap: 56px; }
   .screen--frame.screen--portrait .tf-cols { width: 100%; grid-template-columns: 1fr 1fr; row-gap: 56px; }
-  .screen--frame.screen--portrait .tf-render { height: auto; width: 112%; transform: translate(-50%, -51%); }
+  .screen--frame.screen--portrait .tf-render { left: 50%; top: calc(50% - 26px); height: auto; width: calc(112% * var(--s)); }
   /* The six colours, pure, so the panel draws them without dithering; black on a black-and-white Frame. */
   /* A darker green: drawn as green dotted with black (the page is dithered, image-dither). */
   .screen--frame .tf-good { fill: #00a000; }
@@ -77,7 +80,7 @@ black-and-white Frame the colours become black (.screen--1bit). Fixed sizes suit
     <span class="tf-note">{% if car.error %}Tessie: {{ car.error }}{% else %}Check the Tessie access token and VIN in this plugin's settings.{% endif %}</span>
   </div>
 {% else %}
-  <div class="tf-band"><span class="tf-carname{% if car_name.size > 12 %} tf-carname--long{% endif %}">{{ car_name }}</span><img class="tf-render image-dither" src="{{ tesla_render }}" alt="{{ car_name }}"></div>
+  <div class="tf-band"><span class="tf-carname{% if car_name.size > 12 %} tf-carname--long{% endif %}">{{ car_name }}</span>{% if tesla_render != "" %}<img class="tf-render image-dither" style="--s: {{ tp_scale }}; --x: {{ tp_x }}; --y: {{ tp_y }}" src="{{ tesla_render }}" alt="" onerror="this.remove()">{% endif %}</div>
   <div class="tf-row">
     <div class="tf-lead">
       <div class="tf-figure">

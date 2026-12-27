@@ -2,7 +2,8 @@
 Calendar: today's events from the calendar links in the plugin's settings, polled by LaraPaper and shaped by
 src/transform.js (one LaraPaper plugin per device). Variables: title, heading (Tue, Dec 22), date, short_date,
 updated, all_day [{t, c, l, d}], events [{t, c, l, d, ps and pe (the start and end pills: 09:30, or … past midnight), r,
-s, e, span, st: past, now, next or later}], count, left, upcoming, calendars (names), failed.
+s, e, span, st: past, now, next or later}], count, left, upcoming, calendars (names), failed, fill and days (with
+"Fill the screen" on: the coming days that have events, [{heading, all_day, events}]).
 
 Drawn like TRMNL's own calendar plugins: in a wide box their CalDAV agenda (a day band, then a row per event: a dark
 start-time pill, the title with its notes beside it in small type, the end-time pill at the right; all-day events
@@ -10,7 +11,8 @@ with a # pill); in a narrow box (the half vertical view, a quadrant, the X's nar
 (a dithered index bar, the title, the notes, and a black "start - end" pill under them). Past events are gray with
 outlined pills. With more than one calendar, an event's notes start with its calendar's name. The rows that fit are
 measured in the browser that draws the screen (cal_fit): past events go first, then the latest ones (all-day events, at the top, always stay), with
-"N earlier" and "+N more" lines.
+"N earlier" and "+N more" lines. With "Fill the screen" on, the coming days follow under their own day bands, and the
+last of them go first; a box at least 1200 px wide (the Frame) sets them in two columns.
 {%- endcomment -%}
 {%- assign multi = false -%}
 {%- if calendars and calendars.size > 1 -%}{%- assign multi = true -%}{%- endif -%}
@@ -97,8 +99,42 @@ measured in the browser that draws the screen (cal_fit): past events go first, t
     .cal-notes { display: none !important; }
     .cal-earlier { display: none !important; }
   }
+  /* "Fill the screen": each coming day under its own band; in a box at least 1200 px wide (the Frame), two columns. */
+  .cal-group { flex: none; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .screen--lg .cal-group { gap: 12px; }
+  .cal .cal-group > .cal-day { display: flex !important; }
+  @container cal (min-width: 1200px) {
+    .cal--fill .cal-list { display: block; flex: 1 1 0; columns: 2; column-gap: 40px; column-fill: auto; }
+    .cal--fill .cal-group { display: block; }
+    .cal--fill .cal-list > .cal-row, .cal--fill .cal-list > .cal-line, .cal--fill .cal-group > * { break-inside: avoid; margin-bottom: 12px; }
+    .cal--fill .cal-group > .cal-day { break-after: avoid; }
+  }
 </style>
 {%- endcapture -%}
+
+{% template cal_row %}
+{%- if st == 'allday' -%}
+    <div class="cal-row cal-row--allday" data-st="allday">
+      <span class="cal-pill cal-pill--allday label lg:label--large text--bold">ALL DAY</span>
+      <span class="cal-bar"><span class="label label--small">{{ index }}</span></span>
+      <span class="cal-stack">
+        <span class="cal-main"><span class="cal-title title lg:title--large">{{ item.t }}</span>{% if item.n != blank %}<span class="cal-notes description lg:description--large">{{ item.n }}</span>{% endif %}</span>
+        <span class="cal-range cal-pill label label--small lg:label--base text--bold">All day</span>
+      </span>
+      <span class="cal-pill"></span>
+    </div>
+{%- else -%}
+    <div class="cal-row cal-row--{{ st }}" data-st="{{ st }}">
+      <span class="cal-pill label lg:label--large text--bold">{{ item.ps }}</span>
+      <span class="cal-bar"><span class="label label--small">{{ index }}</span></span>
+      <span class="cal-stack">
+        <span class="cal-main"><span class="cal-title title lg:title--large">{{ item.t }}</span>{% if item.n != blank %}<span class="cal-notes description lg:description--large">{{ item.n }}</span>{% endif %}</span>
+        <span class="cal-range cal-pill label label--small lg:label--base text--bold">{{ item.ps }}{% if item.pe != "" %} - {{ item.pe }}{% endif %}</span>
+      </span>
+      <span class="cal-pill label lg:label--large text--bold">{{ item.pe }}</span>
+    </div>
+{%- endif -%}
+{% endtemplate %}
 
 {%- capture cal_body -%}
 {%- if has_data == false -%}
@@ -115,7 +151,7 @@ measured in the browser that draws the screen (cal_fit): past events go first, t
     <span class="label label--large">Add them in the plugin's settings, one per line.</span>
   </div>
 </div>
-{%- elsif count == 0 -%}
+{%- elsif count == 0 and days.size == 0 -%}
 <div class="cal{% if show_time == false %} cal--notime{% endif %}">
   <div class="cal-day"><span class="label lg:label--large text--bold">{{ heading | default: short_date }}</span></div>
   <div class="cal-empty">
@@ -123,46 +159,41 @@ measured in the browser that draws the screen (cal_fit): past events go first, t
   </div>
 </div>
 {%- else -%}
-<div class="cal{% if show_time == false %} cal--notime{% endif %}">
+<div class="cal{% if show_time == false %} cal--notime{% endif %}{% if fill %} cal--fill{% endif %}">
   <div class="cal-day"><span class="label lg:label--large text--bold">{{ heading | default: short_date }}</span></div>
   <div class="cal-list">
     <span class="cal-earlier cal-line label label--small lg:label--base label--gray 1bit:text--black" style="display:none"></span>
     {%- assign index = 0 -%}
     {%- for item in all_day -%}
     {%- assign index = index | plus: 1 -%}
-    <div class="cal-row cal-row--allday" data-st="allday">
-      <span class="cal-pill cal-pill--allday label lg:label--large text--bold">ALL DAY</span>
-      <span class="cal-bar"><span class="label label--small">{{ index }}</span></span>
-      <span class="cal-stack">
-        <span class="cal-main"><span class="cal-title title lg:title--large">{{ item.t }}</span>{% if item.n != blank %}<span class="cal-notes description lg:description--large">{{ item.n }}</span>{% endif %}</span>
-        <span class="cal-range cal-pill label label--small lg:label--base text--bold">All day</span>
-      </span>
-      <span class="cal-pill"></span>
-    </div>
+    {% render 'cal_row', item: item, index: index, st: 'allday' %}
     {%- endfor -%}
     {%- for item in events -%}
     {%- assign index = index | plus: 1 -%}
-    <div class="cal-row cal-row--{{ item.st }}" data-st="{{ item.st }}">
-      <span class="cal-pill label lg:label--large text--bold">{{ item.ps }}</span>
-      <span class="cal-bar"><span class="label label--small">{{ index }}</span></span>
-      <span class="cal-stack">
-        <span class="cal-main"><span class="cal-title title lg:title--large">{{ item.t }}</span>{% if item.n != blank %}<span class="cal-notes description lg:description--large">{{ item.n }}</span>{% endif %}</span>
-        <span class="cal-range cal-pill label label--small lg:label--base text--bold">{{ item.ps }}{% if item.pe != "" %} - {{ item.pe }}{% endif %}</span>
-      </span>
-      <span class="cal-pill label lg:label--large text--bold">{{ item.pe }}</span>
-    </div>
+    {% render 'cal_row', item: item, index: index, st: item.st %}
     {%- endfor -%}
-    {%- if left == 0 and events.size > 0 -%}
+    {%- if count == 0 -%}
+    <span class="cal-line title title--small lg:title--base">No events today</span>
+    {%- elsif left == 0 and events.size > 0 -%}
     <span class="cal-line title title--small lg:title--base">Nothing else today</span>
     {%- endif -%}
     <span class="cal-more cal-line label label--small lg:label--base text--bold" style="display:none"></span>
+    {%- for day in days -%}
+    <div class="cal-group">
+      <div class="cal-day"><span class="label lg:label--large text--bold">{{ day.heading }}</span></div>
+      {%- assign index = 0 -%}
+      {%- for item in day.all_day -%}{%- assign index = index | plus: 1 -%}{% render 'cal_row', item: item, index: index, st: 'allday' %}{%- endfor -%}
+      {%- for item in day.events -%}{%- assign index = index | plus: 1 -%}{% render 'cal_row', item: item, index: index, st: 'coming' %}{%- endfor -%}
+      <span class="cal-line cal-daymore label label--small lg:label--base text--bold" style="display:none"></span>
+    </div>
+    {%- endfor -%}
   </div>
 </div>
 {%- endif -%}
 {%- endcapture -%}
 
-{%- comment -%} Hides the rows that do not fit: past ones first (from the earliest), then the latest; never the event
-under way or the next unless one of them is all that fits. Keeps 4 px under the last row: the layouts are checked in
+{%- comment -%} Hides the rows that do not fit: the coming days from the last ("Fill the screen"), then today's past ones
+(from the earliest), then the latest; never the event under way or the next unless one of them is all that fits. Keeps 4 px under the last row: the layouts are checked in
 LaraPaper itself, the renderer the devices get (2026-12-23). {%- endcomment -%}
 {%- capture cal_fit -%}
 <script>
@@ -170,10 +201,14 @@ LaraPaper itself, the renderer the devices get (2026-12-23). {%- endcomment -%}
   function fit() { document.querySelectorAll('.cal-list').forEach(function (list) {
     var rows = Array.prototype.slice.call(list.querySelectorAll('.cal-row'));
     var earlier = list.querySelector('.cal-earlier'), more = list.querySelector('.cal-more');
+    var days = Array.prototype.slice.call(list.querySelectorAll('.cal-group'));
     var hiddenPast = 0, hiddenLater = 0, guard = 0;
     rows.forEach(function (r) { r.style.display = ''; });  /* again from the start: run once now and once loaded */
+    days.forEach(function (d) { d.style.display = ''; d.querySelector('.cal-daymore').style.display = 'none'; });
+    var columns = getComputedStyle(list).columnCount !== 'auto';
     earlier.style.display = 'none'; more.style.display = 'none';
     function over() {
+      if (columns) return list.scrollWidth > list.clientWidth + 1;  /* a third column */
       var low = 0, shown = 0;
       Array.prototype.forEach.call(list.children, function (k) { if (k.style.display !== 'none' && k.offsetHeight) { shown++; low = Math.max(low, k.getBoundingClientRect().bottom); } });
       var box = list.getBoundingClientRect(), scale = list.offsetHeight ? box.height / list.offsetHeight : 1;
@@ -187,7 +222,16 @@ LaraPaper itself, the renderer the devices get (2026-12-23). {%- endcomment -%}
       more.textContent = '+' + hiddenLater + ' more';
       more.style.display = hiddenLater ? '' : 'none';
     }
-    while (over() && guard++ < 200) {
+    while (over() && guard++ < 600) {
+      var day = days.filter(function (d) { return d.style.display !== 'none'; }).pop();
+      if (day) {
+        var all = day.querySelectorAll('.cal-row'), left = Array.prototype.filter.call(all, function (r) { return r.style.display !== 'none'; });
+        if (left.length < 2) { day.style.display = 'none'; continue; }
+        left[left.length - 1].style.display = 'none';
+        var rest = day.querySelector('.cal-daymore');
+        rest.textContent = '+' + (all.length - left.length + 1) + ' more'; rest.style.display = '';
+        continue;
+      }
       var past = visible('past');
       if (past.length) { past[0].style.display = 'none'; hiddenPast++; update(); continue; }
       var later = visible('later');
@@ -220,6 +264,21 @@ larger and the X rules would overflow, so nothing changes there. The same in eve
 {%- endcomment -%}
 <script data-lp-lg-shim>(function () { var s = (document.currentScript && document.currentScript.closest('.screen')) || document.querySelector('.screen');
   if (s && s.classList.contains('screen--v2') && !/\bscreen--scale-(large|xlarge|xxlarge)\b/.test(s.className)) s.classList.add('screen--lg'); })();</script>
+{%- comment -%}
+A 1-bit screen's pixel font breaks up when a text starts between two pixels (thin or missing strokes): moves each text
+there to a whole pixel, once now and once loaded. The same in the Calendar, Tessie and CrowdStrike plugins.
+{%- endcomment -%}
+{%- capture whole_pixels -%}
+<script>(function () {
+  function snap() { document.querySelectorAll('.screen--1bit .label, .screen--1bit .title, .screen--1bit .description, .screen--1bit .value').forEach(function (el) {
+    if (!el.firstChild || el.firstChild.nodeType !== 3 || !el.offsetWidth) return;
+    el.style.position = 'relative'; el.style.left = '0';
+    var range = document.createRange(); range.selectNodeContents(el.firstChild);
+    var x = range.getBoundingClientRect().left; el.style.left = (Math.round(x) - x) + 'px';
+  }); }
+  snap(); window.addEventListener('load', snap);
+})();</script>
+{%- endcapture -%}
 {%- comment -%} The full layout, shown by full.liquid and by the Frame's split views. {%- endcomment -%}
 {%- capture lp_full -%}
 {%- comment -%} The full view: the same agenda as every view, in this view's box (shared.liquid). {%- endcomment -%}
@@ -229,6 +288,7 @@ larger and the X rules would overflow, so nothing changes there. The same in eve
 </div>
 {% unless hide_title_bar %}{% render 'title_bar', title: title, short_date: short_date, failed: failed, updated: updated %}{% endunless %}
 {{ cal_fit }}
+{{ whole_pixels }}
 {%- endcapture -%}
 {%- comment -%}
 The Frame's split views: a half or a quarter of its 2560 by 1440 has about as many pixels as a whole OG or X, so each

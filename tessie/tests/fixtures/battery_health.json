@@ -1,0 +1,15 @@
+{
+ "results": [
+  {
+   "vin": "5YJ3E1EA1KF000000",
+   "plate": "",
+   "odometer": 23456.7,
+   "max_range": 310.2,
+   "max_ideal_range": 310.2,
+   "capacity": 72.6,
+   "original_capacity": 75.0,
+   "degradation_percent": 3.2,
+   "health_percent": 96.8
+  }
+ ]
+}

@@ -49,6 +49,16 @@ custom_fields:
   - 12-hour
   default: 24-hour
   optional: true
+- keyname: fill_screen
+  field_type: select
+  name: Fill the screen
+  description: After today, also shows the coming days that have events, as many days and events as the screen can hold
+    (up to 45 days ahead). A larger screen shows more. Off, only today is shown.
+  options:
+  - 'yes'
+  - 'no'
+  default: 'no'
+  optional: true
 - keyname: include_past
   field_type: select
   name: Include past events

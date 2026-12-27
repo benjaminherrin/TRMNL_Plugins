@@ -5,10 +5,10 @@
 // occurrence from a week back to 45 days ahead, DTSTART and DTEND with their UTC offset, all_day), and runs this
 // transform on the result: one link gives {ical: [...]}, several give {IDX_0: {ical: [...]}, IDX_1: ...} in the order
 // of the links, and a link that failed gives {error: ...}. The output is the layouts' variables
-// (shared.liquid): today's all-day events, the timed ones marked past, now, next or later, and the calendars that
-// could not be read. Times are the LaraPaper user's time zone.
+// (shared.liquid): today's all-day events, the timed ones marked past, now, next or later, the calendars that could not
+// be read and, with "Fill the screen" on, the coming days that have events (each screen shows as many as it holds). Times are the LaraPaper user's time zone.
 
-const MAX_EVENTS = 40, MAX_TITLE = 90, MAX_PLACE = 60, MAX_NOTE = 120;
+const MAX_EVENTS = 40, MAX_COMING = 120, COMING_DAYS = 45, MAX_TITLE = 90, MAX_PLACE = 60, MAX_NOTE = 120;
 
 function parts(date, zone, options) {
   const out = {};
@@ -54,6 +54,24 @@ function meetingMode(event) {
 const yes = (value, fallback) => (value === undefined || value === null || value === '' ? fallback
   : !['no', 'false', '0'].includes(String(value).toLowerCase()));
 
+// The dates from one day (YYYY-MM-DD) up to another, the last one left out; at most `limit` of them.
+function datesBetween(first, after, limit) {
+  const out = [];
+  for (let day = new Date(`${first}T00:00:00Z`); out.length < limit; day = new Date(day.getTime() + 864e5)) {
+    const text = day.toISOString().slice(0, 10);
+    if (text >= after && out.length) break;
+    out.push(text);
+    if (text >= after) break;
+  }
+  return out;
+}
+
+// "Wed, Dec 23" for a date.
+function dayHeading(day) {
+  const p = parts(new Date(`${day}T12:00:00Z`), 'UTC', { weekday: 'short', month: 'short', day: 'numeric' });
+  return `${p.weekday}, ${p.month} ${p.day}`;
+}
+
 function short(text, limit) {
   text = String(text || '').split(/\s+/).filter(Boolean).join(' ');
   return text.length <= limit ? text : text.slice(0, limit - 1).trimEnd() + '…';
@@ -89,7 +107,14 @@ function agenda(input, now) {
   const show = { description: yes(values.show_description, true), mode: yes(values.show_mode, true),
                  location: yes(values.show_location, true) };
   const sources = calendars.length > 1 ? calendars.map((_, index) => input[`IDX_${index}`]) : [input];
-  const failed = [], occurrences = [];
+  const fill = yes(values.fill_screen, false);
+  const failed = [], occurrences = [], coming = {};
+  // An event of a coming day (only with "Fill the screen" on).
+  const addComing = (day, kind, sort, item) => {
+    if (!fill || day <= today) return;
+    coming[day] = coming[day] || { all_day: [], events: [] };
+    coming[day][kind].push({ sort, item });
+  };
   calendars.forEach((calendar, index) => {
     const source = sources[index];
     if (!source || !Array.isArray(source.ical)) {
@@ -111,12 +136,19 @@ function agenda(input, now) {
         if (first <= today && (today < after || first === after && first === today)) {
           occurrences.push({ allDay: true, sort: 0, item });
         }
+        for (const day of datesBetween(first > today ? first : today, after, COMING_DAYS)) addComing(day, 'all_day', 0, item);
         continue;
       }
       const start = new Date(event.DTSTART), end = new Date(event.DTEND || event.DTSTART);
       if (Number.isNaN(start.getTime())) continue;
       const lastDay = localDay(end > start ? new Date(end.getTime() - 1) : start, zone);
-      if (localDay(start, zone) > today || lastDay < today) continue;
+      if (localDay(start, zone) > today) {
+        const day = localDay(start, zone);
+        addComing(day, 'events', start.getTime(), { ...item, ps: showTime ? pill(start, zone, twelve) : '',
+          pe: !showTime || end <= start ? '' : lastDay > day ? '…' : pill(end, zone, twelve) });
+        continue;
+      }
+      if (lastDay < today) continue;
       occurrences.push({ allDay: false, sort: start.getTime(), start, end, item });
     }
   });
@@ -146,6 +178,14 @@ function agenda(input, now) {
     if (item.st === 'past' && !includePast) continue;
     timed.push(item);
   }
+  const days = [];
+  let rows = 0;
+  for (const day of Object.keys(coming).sort()) {
+    if (rows >= MAX_COMING) break;
+    const inOrder = (list) => list.sort((a, b) => a.sort - b.sort || a.item.t.toLowerCase().localeCompare(b.item.t.toLowerCase())).map((x) => x.item);
+    days.push({ heading: dayHeading(day), all_day: inOrder(coming[day].all_day), events: inOrder(coming[day].events) });
+    rows += coming[day].all_day.length + coming[day].events.length;
+  }
   const events = timed.slice(0, MAX_EVENTS);
   const date = parts(now, zone, { weekday: 'long', month: 'long', day: 'numeric' });
   const brief = parts(now, zone, { weekday: 'short', month: 'short', day: 'numeric' });
@@ -157,7 +197,7 @@ function agenda(input, now) {
     all_day: allDay.slice(0, MAX_EVENTS), events, count: events.length + allDay.length,
     left: events.filter((item) => item.st !== 'past').length,
     upcoming: events.find((item) => item.st === 'now' || item.st === 'next') || null,
-    calendars, failed, show_time: showTime, hide_title_bar: !yes(values.show_title_bar, true),
+    calendars, failed, fill, days, show_time: showTime, hide_title_bar: !yes(values.show_title_bar, true),
   };
 }
 
