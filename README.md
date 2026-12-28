@@ -57,6 +57,8 @@ must be on (`TRANSFORM_PROVIDER=local`).
   for Calendar, CrowdStrike and Weather).
 - `weather-webhook/`: Weather with WeatherKit: its `settings.yml`, links to Weather's layouts, and `weatherkit_sender.py`.
 - `<plugin>/tests/`: made-up data for the checks and previews.
+- `logos/`: each plugin's logo for recipe catalogs, 512 × 512 (both Weather plugins share one: a storm on NOAA's radar, from the
+  Iowa Environmental Mesonet's archive, with the Census Bureau's state lines).
 - `tests/`: checks of the plugins' data steps and settings, and that the parts every plugin carries stay the same
   (`python3 -m unittest discover -s tests`; Node.js for the transforms).
 - `scripts/build_zips.sh`: builds `dist/<plugin>.zip` for each plugin, as attached to the releases.
