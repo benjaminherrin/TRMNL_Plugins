@@ -50,15 +50,16 @@ custom_fields:
   - 12-hour
   default: 24-hour
   optional: true
-- keyname: fill_screen
+- keyname: show_days
   field_type: select
-  name: Fill the screen
-  description: After today, also shows the coming days that have events, as many days and events as the screen can hold
-    (up to 45 days ahead). A larger screen shows more. Off, only today is shown.
+  name: Show days
+  description: One day is today; two days are today and tomorrow. Fill screen adds the coming days that have events, as many days
+    and events as the screen can hold (up to 45 days ahead), so a larger screen shows more.
   options:
-  - 'yes'
-  - 'no'
-  default: 'no'
+  - 1 day: '1'
+  - 2 days: '2'
+  - Fill screen: fill
+  default: '1'
   optional: true
 - keyname: include_past
   field_type: select
@@ -99,7 +100,7 @@ custom_fields:
 - keyname: detail_lines
   field_type: select
   name: Show details
-  description: How much of each event's notes to show. One line is beside its title; two lines, or all of them, are under it. When
+  description: Lines under an event's title, from its notes. A location that does not fit beside the title is the first of them. When
     the screen is full, long details are shortened before later events are left out.
   options:
   - None: none
@@ -121,6 +122,7 @@ custom_fields:
 - keyname: show_location
   field_type: select
   name: Show location
+  description: Beside the event's title, or under it when it does not fit there and details are shown.
   options:
   - 'yes'
   - 'no'

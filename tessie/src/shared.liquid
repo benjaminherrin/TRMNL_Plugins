@@ -1,8 +1,8 @@
 {%- comment -%}
 Tessie Car Status: the values every view shows, worked out once. The polling urls (settings.yml) answer, in order:
-IDX_0 the car's state (/state), IDX_1 its location (/location), IDX_2 its last drive (/drives?limit=1, in miles),
-IDX_3 battery health for the account's cars (/battery_health). All four read the data Tessie already holds, so a
-refresh never wakes the car. Tesla's own units come back unconverted: miles, Celsius, and bar.
+IDX_0 the car's state (/state), IDX_1 its last drive (/drives?limit=1, in miles), then, only for the layouts that show
+them, battery health for the account's cars (/battery_health) and the car's location (/location). All read the data
+Tessie already holds, so a refresh never wakes the car. Tesla's own units come back unconverted: miles, Celsius, and bar.
 Times are shown as ages (trmnl.system.timestamp_utc minus the data's own time), so no time zone is needed.
 {%- endcomment -%}
 {%- assign fields = trmnl.plugin_settings.custom_fields_values -%}
@@ -31,6 +31,7 @@ Times are shown as ages (trmnl.system.timestamp_utc minus the data's own time), 
 
 {%- comment -%} The car, its state, and how old the data is. {%- endcomment -%}
 {%- assign car_name = car.display_name | default: vs.vehicle_name | default: "My car" -%}
+{%- assign name_length = car_name.size -%}{%- assign car_name = car_name | escape -%}
 {%- case car.state -%}
   {%- when "online" -%}{%- assign car_state = "Online" -%}
   {%- when "asleep" -%}{%- assign car_state = "Asleep" -%}
@@ -114,18 +115,19 @@ Times are shown as ages (trmnl.system.timestamp_utc minus the data's own time), 
 {%- comment -%} Location: the saved place's name, else the street address (unless hidden). {%- endcomment -%}
 {%- assign show_location = true -%}
 {%- if fields.show_location == false or fields.show_location == "false" -%}{%- assign show_location = false -%}{%- endif -%}
-{%- assign place = IDX_1.saved_location | default: "" | strip -%}
-{%- assign address = IDX_1.address | default: "" | strip -%}
+{%- assign location = IDX_3 | default: IDX_2 -%}
+{%- assign place = location.saved_location | default: "" | strip | escape -%}
+{%- assign address = location.address | default: "" | strip | escape -%}
 {%- if place == "" -%}{%- assign place = address | split: "," | first | default: "" -%}{%- assign address = address | remove_first: place | remove_first: "," | strip -%}{%- endif -%}
 
-{%- comment -%} The last drive (IDX_2 in miles), with its destination's first part. {%- endcomment -%}
-{%- assign drive = IDX_2.results | first -%}
+{%- comment -%} The last drive (IDX_1 in miles), with its destination's first part. {%- endcomment -%}
+{%- assign drive = IDX_1.results | first -%}
 {%- assign has_drive = false -%}
 {%- if drive.ended_at -%}
   {%- assign has_drive = true -%}
   {%- assign drive_distance = drive.odometer_distance | default: 0 | times: dist_factor | round: 1 -%}
   {%- assign drive_energy = drive.energy_used | default: 0 | round: 1 -%}
-  {%- assign drive_to = drive.ending_location | default: "" | split: "," | first | default: "" | strip -%}
+  {%- assign drive_to = drive.ending_location | default: "" | split: "," | first | default: "" | strip | escape -%}
   {%- assign drive_age = now | minus: drive.ended_at | abs -%}
   {%- capture drive_ago -%}{% render 'ago', seconds: drive_age %}{%- endcapture -%}
 {%- endif -%}
@@ -143,8 +145,8 @@ Times are shown as ages (trmnl.system.timestamp_utc minus the data's own time), 
 {%- assign odometer = "" -%}
 {%- if vs.odometer -%}{%- assign odometer = vs.odometer | times: dist_factor | round | number_with_delimiter -%}{%- endif -%}
 {%- assign health_percent = "" -%}
-{%- if car.vin and IDX_3.results -%}
-  {%- assign health = IDX_3.results | find_by: "vin", car.vin -%}
+{%- if car.vin and IDX_2.results -%}
+  {%- assign health = IDX_2.results | find_by: "vin", car.vin -%}
   {%- if health.health_percent -%}{%- assign health_percent = health.health_percent | round -%}{%- endif -%}
 {%- endif -%}
 {%- assign software = vs.car_version | default: "" | split: " " | first | default: "" -%}
@@ -182,7 +184,7 @@ Times are shown as ages (trmnl.system.timestamp_utc minus the data's own time), 
 
 {%- comment -%} The last drive's details for the trip layout: where from, how long, the battery it used. {%- endcomment -%}
 {%- if has_drive -%}
-  {%- assign drive_from = drive.starting_location | default: "" | split: "," | first | default: "" | strip -%}
+  {%- assign drive_from = drive.starting_location | default: "" | split: "," | first | default: "" | strip | escape -%}
   {%- assign drive_minutes = drive.ended_at | minus: drive.started_at | divided_by: 60 | abs -%}
   {%- assign drive_hours = drive_minutes | divided_by: 60 -%}
   {%- assign drive_rest = drive_minutes | modulo: 60 -%}
@@ -200,7 +202,7 @@ Times are shown as ages (trmnl.system.timestamp_utc minus the data's own time), 
 {%- capture no_data -%}
 <div class="layout layout--col layout--center gap--small" style="width: 100%; max-width: 100%; box-sizing: border-box; padding: 0 24px;">
   <span class="title title--large text--center">No data from Tessie</span>
-  <span class="label label--base label--gray 1bit:text--black text--center" data-clamp="3">{% if car.error %}Tessie: {{ car.error }}{% else %}Check the Tessie access token and VIN in this plugin's settings.{% endif %}</span>
+  <span class="label label--base label--gray 1bit:text--black text--center" data-clamp="3">{% if car.error %}Tessie: {{ car.error | escape }}{% else %}Check the Tessie access token and VIN in this plugin's settings.{% endif %}</span>
 </div>
 {%- endcapture -%}
 
@@ -224,180 +226,6 @@ Times are shown as ages (trmnl.system.timestamp_utc minus the data's own time), 
   </div>
 </div>
 {% endtemplate %}
-
-{%- comment -%} The TRMNL Frame's full view (31.5", 2560 by 1440, six colours, read from across a room): the slim
-gauge's fill and colour and the charge limit's place on it. The Frame's markup is in full.liquid, shown only on the
-Frame (.screen--frame). {%- endcomment -%}
-{%- assign battery_clamped = battery | at_least: 0 | at_most: 100 -%}
-{%- assign gauge_fill = battery_clamped | times: 588 | divided_by: 100 -%}
-{%- assign gauge_limit = limit | at_least: 0 | at_most: 100 | times: 588 | divided_by: 100 | plus: 3 -%}
-{%- if battery_clamped < 20 -%}{%- assign battery_tone = "tf-bad" -%}{%- elsif battery_clamped < 50 -%}{%- assign battery_tone = "tf-warn" -%}{%- else -%}{%- assign battery_tone = "tf-good" -%}{%- endif -%}
-
-{%- comment -%}
-The Frame's car picture: Tesla's own render of this car, from the image address Tesla's configurator uses. Tesla does not
-document it: every pair of codes below was requested and drawn (2026-12), and a pair it does not know is refused.
-1. The body: car_type, and for the Model 3, Y, S and X which generation, from the wheels, the paint or the model year
-   (the VIN's tenth character; the car types say nothing for the 3 and Y). An unknown car type shows no picture.
-2. The paint: exterior_color as a list of codes, the closest first; the first one Tesla draws on that body is used.
-3. The wheels: wheel_type, else the body's standard ones. Newer bodies are drawn only with a matching trim and interior.
-4. tp_scale, tp_x and tp_y: how large the car is in Tesla's picture and where its middle is, which differs by body, so
-   that every car is drawn at the same size and place (full.liquid).
-{%- endcomment -%}
-{%- assign tp_type = car.vehicle_config.car_type | default: "" | downcase -%}
-{%- assign tp_color = car.vehicle_config.exterior_color | default: "" | downcase -%}
-{%- assign tp_wheel = car.vehicle_config.wheel_type | default: "" | downcase -%}
-{%- assign tp_year = car.vin | default: "" | slice: 9, 1 | upcase -%}
-{%- assign tp_2024 = false -%}{%- assign tp_2026 = false -%}
-{%- if tp_year != "" -%}
-  {%- if "RSTVWXY123456789" contains tp_year -%}{%- assign tp_2024 = true -%}{%- endif -%}
-  {%- if "TVWXY123456789" contains tp_year -%}{%- assign tp_2026 = true -%}{%- endif -%}
-{%- endif -%}
-{%- assign tp_new_paint = false -%}
-{%- case tp_color -%}{%- when "diamondblack", "blackdiamond", "glacierblue", "marineblue", "frostblue", "coastalblue", "garnetred", "silkroadsilver" -%}{%- assign tp_new_paint = true -%}{%- endcase -%}
-{%- assign tp_body = "" -%}
-{%- case tp_type -%}
-  {%- when "model3" -%}
-    {%- assign tp_body = "3" -%}
-    {%- if tp_2024 or tp_new_paint or tp_color == "stealthgrey" or tp_color == "ultrared" or tp_color == "quicksilver" -%}{%- assign tp_body = "3-2024" -%}{%- endif -%}
-    {%- if tp_wheel contains "photon" or tp_wheel contains "glider" or tp_wheel contains "helix" or tp_wheel contains "nova" or tp_wheel contains "warp" or tp_wheel contains "prismata" -%}{%- assign tp_body = "3-2024" -%}{%- endif -%}
-  {%- when "modely" -%}
-    {%- assign tp_body = "y" -%}
-    {%- assign tp_old_wheel = false -%}
-    {%- if tp_wheel contains "gemini" or tp_wheel contains "apollo" or tp_wheel contains "induction" or tp_wheel contains "uberturbine" -%}{%- assign tp_old_wheel = true -%}{%- endif -%}
-    {%- if tp_2026 or tp_new_paint -%}{%- assign tp_body = "y-2025" -%}{%- endif -%}
-    {%- if tp_year == "S" and tp_old_wheel == false -%}{%- assign tp_body = "y-2025" -%}{%- endif -%}
-    {%- if tp_wheel contains "crossflow" or tp_wheel contains "helix" or tp_wheel contains "aperture" or tp_wheel contains "photon" or tp_wheel contains "arachnid" or tp_wheel contains "machina" -%}{%- assign tp_body = "y-2025" -%}{%- endif -%}
-  {%- when "models" -%}{%- assign tp_body = "s" -%}
-  {%- when "models2" -%}{%- assign tp_body = "s-2016" -%}
-  {%- when "lychee" -%}{%- assign tp_body = "s-2021" -%}{%- if tp_2026 or tp_new_paint -%}{%- assign tp_body = "s-2025" -%}{%- endif -%}
-  {%- when "modelx" -%}{%- assign tp_body = "x" -%}
-  {%- when "tamarind" -%}{%- assign tp_body = "x-2021" -%}{%- if tp_2026 or tp_new_paint -%}{%- assign tp_body = "x-2025" -%}{%- endif -%}
-  {%- when "cybertruck" -%}{%- assign tp_body = "cybertruck" -%}
-{%- endcase -%}
-{%- case tp_color -%}
-  {%- when "white", "solidwhite" -%}{%- assign tp_near = "PBCW" -%}
-  {%- when "solidblack", "black" -%}{%- assign tp_near = "PBSB,PX02" -%}
-  {%- when "metallicblack", "obsidianblack" -%}{%- assign tp_near = "PMBL,PBSB,PX02" -%}
-  {%- when "diamondblack", "blackdiamond" -%}{%- assign tp_near = "PX02,PMBL,PBSB" -%}
-  {%- when "midnightsilver", "midnightsilvermetallic", "steelgrey" -%}{%- assign tp_near = "PMNG,PN01" -%}
-  {%- when "grey", "dolphingrey" -%}{%- assign tp_near = "PMTG,PMNG,PN01" -%}
-  {%- when "stealthgrey", "stealthgray" -%}{%- assign tp_near = "PN01,PMNG" -%}
-  {%- when "silver", "silvermetallic" -%}{%- assign tp_near = "PMSS,PN02,PN00" -%}
-  {%- when "quicksilver", "silkroadsilver" -%}{%- assign tp_near = "PN00,PN02,PMSS" -%}
-  {%- when "lunarsilver" -%}{%- assign tp_near = "PN02,PN00,PMSS" -%}
-  {%- when "deepblue", "deepbluemetallic" -%}{%- assign tp_near = "PPSB,PB02,PB00" -%}
-  {%- when "blue", "metallicblue", "signatureblue" -%}{%- assign tp_near = "PMMB,PPSB,PB02,PB00" -%}
-  {%- when "marineblue" -%}{%- assign tp_near = "PB02,PPSB,PB00" -%}
-  {%- when "glacierblue", "coastalblue" -%}{%- assign tp_near = "PB01,PB00,PPSB" -%}
-  {%- when "frostblue" -%}{%- assign tp_near = "PB00,PB01,PPSB" -%}
-  {%- when "redmulticoat", "red" -%}{%- assign tp_near = "PPMR,PR01" -%}
-  {%- when "sigred", "signaturered" -%}{%- assign tp_near = "PPSR,PPMR,PR01" -%}
-  {%- when "ultrared" -%}{%- assign tp_near = "PR01,PPMR" -%}
-  {%- when "midnightcherryred", "garnetred" -%}{%- assign tp_near = "PR00,PR01,PPMR" -%}
-  {%- when "titaniumcopper", "titanium" -%}{%- assign tp_near = "PPTI,PMSS" -%}
-  {%- when "brown", "metallicbrown" -%}{%- assign tp_near = "PMAB,PPTI,PMNG" -%}
-  {%- when "green", "metallicgreen" -%}{%- assign tp_near = "PMSG,PMNG,PN01" -%}
-  {%- else -%}{%- assign tp_near = "PPSW" -%}
-{%- endcase -%}
-{%- assign tp_model = "" -%}{%- assign tp_trim = "" -%}{%- assign tp_inside = "" -%}
-{%- case tp_body -%}
-  {%- when "3" -%}
-    {%- assign tp_model = "m3" -%}{%- assign tp_paints = "PPSW PBSB PMNG PPSB PPMR PMBL PMSS" -%}
-    {%- assign tp_scale = 1.048 -%}{%- assign tp_x = 48.9 -%}{%- assign tp_y = 49.1 -%}
-    {%- if tp_wheel contains "uberturbine" or tp_wheel contains "zerog20" -%}{%- assign tp_rim = "W33D" -%}
-    {%- elsif tp_wheel contains "20dark" -%}{%- assign tp_rim = "W32D" -%}
-    {%- elsif tp_wheel contains "20" -%}{%- assign tp_rim = "W32P" -%}
-    {%- elsif tp_wheel contains "stilettorefresh" -%}{%- assign tp_rim = "W41B" -%}
-    {%- elsif tp_wheel contains "19" -%}{%- assign tp_rim = "W39B" -%}
-    {%- elsif tp_wheel contains "pinwheelrefresh" -%}{%- assign tp_rim = "W40B" -%}
-    {%- else -%}{%- assign tp_rim = "W38B" -%}{%- endif -%}
-  {%- when "3-2024" -%}
-    {%- assign tp_model = "m3" -%}{%- assign tp_paints = "PPSW PBSB PN01 PPSB PR01 PN00 PX02 PB02" -%}
-    {%- assign tp_scale = 1.397 -%}{%- assign tp_x = 50.1 -%}{%- assign tp_y = 48.7 -%}
-    {%- assign tp_trim = "MT369" -%}{%- assign tp_inside = "IPB2" -%}
-    {%- if tp_wheel contains "20" -%}{%- assign tp_rim = "W30A" -%}{%- assign tp_trim = "MT371" -%}{%- assign tp_inside = "IPB4" -%}
-    {%- elsif tp_wheel contains "19" -%}{%- assign tp_rim = "W39G" -%}
-    {%- elsif tp_wheel contains "prismata" -%}{%- assign tp_rim = "W38C" -%}{%- assign tp_trim = "MT367" -%}{%- assign tp_inside = "IBB4" -%}
-    {%- else -%}{%- assign tp_rim = "W38A" -%}{%- endif -%}
-  {%- when "y" -%}
-    {%- assign tp_model = "my" -%}{%- assign tp_paints = "PPSW PBSB PMNG PPSB PPMR PN00 PN01 PR00 PR01" -%}
-    {%- assign tp_scale = 1.362 -%}{%- assign tp_x = 50 -%}{%- assign tp_y = 46.9 -%}
-    {%- assign tp_trim = "MTY09" -%}{%- assign tp_inside = "INPB0" -%}
-    {%- if tp_wheel contains "21" -%}{%- assign tp_rim = "WY21P" -%}{%- assign tp_trim = "MTY12" -%}
-    {%- elsif tp_wheel contains "20" -%}{%- assign tp_rim = "WY20P" -%}
-    {%- elsif tp_wheel contains "metallicshadow" -%}{%- assign tp_rim = "WY19C" -%}
-    {%- else -%}{%- assign tp_rim = "WY19B" -%}{%- endif -%}
-  {%- when "y-2025" -%}
-    {%- assign tp_model = "my" -%}{%- assign tp_paints = "PPSW PBSB PX02 PN01 PN00 PR01 PB01 PB02 PPSB" -%}
-    {%- assign tp_scale = 1.312 -%}{%- assign tp_x = 50.5 -%}{%- assign tp_y = 46.2 -%}
-    {%- assign tp_trim = "MTY60" -%}{%- assign tp_inside = "IPB12" -%}
-    {%- if tp_wheel contains "21" -%}{%- assign tp_rim = "WY21A" -%}{%- assign tp_trim = "MTY70" -%}{%- assign tp_inside = "IPB14" -%}
-    {%- elsif tp_wheel contains "20dark" -%}{%- assign tp_rim = "WY20B" -%}
-    {%- elsif tp_wheel contains "20" -%}{%- assign tp_rim = "WY20A" -%}
-    {%- elsif tp_wheel contains "18" and tp_color != "marineblue" -%}{%- assign tp_rim = "WY18P" -%}{%- assign tp_trim = "MTY61" -%}{%- assign tp_inside = "IBB3" -%}
-    {%- else -%}{%- assign tp_rim = "WY19P" -%}{%- endif -%}
-  {%- when "s", "s-2016" -%}
-    {%- assign tp_model = "ms" -%}{%- assign tp_paints = "PPSW PBCW PBSB PMBL PMNG PMSS PMTG PPTI PMAB PMSG PPSB PMMB PPMR PPSR" -%}
-    {%- assign tp_scale = 1.014 -%}{%- assign tp_x = 49.7 -%}{%- assign tp_y = 42.5 -%}
-    {%- if tp_wheel contains "aeroturbine" or tp_wheel contains "slipstream" -%}{%- assign tp_rim = "WTAS" -%}
-    {%- elsif tp_wheel contains "aero19" -%}{%- assign tp_rim = "WTAE" -%}
-    {%- elsif tp_wheel contains "19dark" -%}{%- assign tp_rim = "WTGP" -%}
-    {%- elsif tp_wheel contains "turbine19" or tp_wheel contains "cyclone19" -%}{%- assign tp_rim = "WTTB" -%}
-    {%- elsif tp_wheel contains "gray" or tp_wheel contains "grey" or tp_wheel contains "charcoal" or tp_wheel contains "21carbon" or tp_wheel contains "21black" -%}{%- assign tp_rim = "WTSG" -%}
-    {%- elsif tp_wheel contains "21" -%}{%- assign tp_rim = "WT21" -%}
-    {%- else -%}{%- assign tp_rim = "WT19" -%}{%- endif -%}
-    {%- if tp_body == "s-2016" -%}
-      {%- assign tp_trim = "MI01" -%}{%- assign tp_paints = "PPSW PBCW PBSB PMBL PMNG PMSS PPTI PPSB PPMR" -%}
-      {%- assign tp_y = 43.2 -%}
-      {%- if tp_wheel contains "arachnid" and tp_rim == "WTSG" -%}{%- assign tp_rim = "WTAB" -%}
-      {%- elsif tp_wheel contains "twinturbine21carbon" -%}{%- assign tp_rim = "WTTC" -%}
-      {%- elsif tp_rim == "WTAE" -%}{%- assign tp_rim = "WTAS" -%}
-      {%- elsif tp_rim == "WTGP" or tp_wheel contains "19carbon" or tp_wheel contains "19black" -%}{%- assign tp_rim = "WTDS" -%}{%- endif -%}
-    {%- endif -%}
-  {%- when "s-2021" -%}
-    {%- assign tp_model = "ms" -%}{%- assign tp_paints = "PPSW PBSB PMNG PPSB PPMR PN01 PR01 PN02" -%}
-    {%- assign tp_scale = 1.331 -%}{%- assign tp_x = 50.2 -%}{%- assign tp_y = 49.6 -%}
-    {%- assign tp_trim = "MTS13" -%}{%- assign tp_inside = "IBE00" -%}
-    {%- if tp_wheel contains "21" -%}{%- assign tp_rim = "WS11" -%}{%- else -%}{%- assign tp_rim = "WS90" -%}{%- endif -%}
-  {%- when "s-2025" -%}
-    {%- assign tp_model = "ms" -%}{%- assign tp_paints = "PPSW PN01 PX02 PB00 PR01 PN02" -%}
-    {%- assign tp_scale = 1.312 -%}{%- assign tp_x = 50 -%}{%- assign tp_y = 49.6 -%}
-    {%- assign tp_trim = "MTS22" -%}{%- assign tp_inside = "IBE01" -%}
-    {%- if tp_wheel contains "21" -%}{%- assign tp_rim = "WS13" -%}{%- else -%}{%- assign tp_rim = "WS93" -%}{%- endif -%}
-  {%- when "x" -%}
-    {%- assign tp_model = "mx" -%}{%- assign tp_paints = "PPSW PBCW PBSB PMBL PMNG PMSS PPTI PPSB PPMR PPSR" -%}
-    {%- assign tp_scale = 1.647 -%}{%- assign tp_x = 49.3 -%}{%- assign tp_y = 44 -%}
-    {%- if tp_wheel contains "22dark" or tp_wheel contains "22black" or tp_wheel contains "onyx" -%}{%- assign tp_rim = "WTUT" -%}
-    {%- elsif tp_wheel contains "22" -%}{%- assign tp_rim = "WT22" -%}
-    {%- elsif tp_wheel contains "20carbon" or tp_wheel contains "20dark" -%}{%- assign tp_rim = "WTSC" -%}
-    {%- elsif tp_wheel contains "helix" -%}{%- assign tp_rim = "WTHX" -%}
-    {%- else -%}{%- assign tp_rim = "WT20" -%}{%- endif -%}
-  {%- when "x-2021" -%}
-    {%- assign tp_model = "mx" -%}{%- assign tp_paints = "PPSW PBSB PMNG PPSB PPMR PN01 PR01 PN02" -%}
-    {%- assign tp_scale = 1.295 -%}{%- assign tp_x = 50.1 -%}{%- assign tp_y = 45.6 -%}
-    {%- assign tp_trim = "MTX17" -%}{%- assign tp_inside = "IBE00" -%}
-    {%- if tp_wheel contains "22" -%}{%- assign tp_rim = "WX20" -%}{%- else -%}{%- assign tp_rim = "WX00" -%}{%- endif -%}
-  {%- when "x-2025" -%}
-    {%- assign tp_model = "mx" -%}{%- assign tp_paints = "PPSW PN01 PX02 PB00 PR01 PN02" -%}
-    {%- assign tp_scale = 1.307 -%}{%- assign tp_x = 50.4 -%}{%- assign tp_y = 45.4 -%}
-    {%- assign tp_trim = "MTX22" -%}{%- assign tp_inside = "IBE01" -%}
-    {%- if tp_wheel contains "22" -%}{%- assign tp_rim = "WX22" -%}{%- else -%}{%- assign tp_rim = "WX02" -%}{%- endif -%}
-  {%- when "cybertruck" -%}
-    {%- comment -%} Always bare steel, whatever the color says. {%- endcomment -%}
-    {%- assign tp_model = "ct" -%}{%- assign tp_paints = "PDD" -%}{%- assign tp_near = "PDD" -%}
-    {%- assign tp_scale = 1.0 -%}{%- assign tp_x = 50.6 -%}{%- assign tp_y = 50.5 -%}
-    {%- assign tp_trim = "MTC03" -%}{%- assign tp_inside = "IG01" -%}
-    {%- if tp_wheel contains "ctbase" -%}{%- assign tp_rim = "WH0A" -%}{%- else -%}{%- assign tp_rim = "WH0B" -%}{%- endif -%}
-{%- endcase -%}
-{%- assign tesla_render = "" -%}
-{%- if tp_model != "" -%}
-  {%- assign tp_paint = "" -%}
-  {%- assign tp_codes = tp_near | append: ",PPSW" | split: "," -%}
-  {%- for code in tp_codes -%}{%- if tp_paint == "" and tp_paints contains code -%}{%- assign tp_paint = code -%}{%- endif -%}{%- endfor -%}
-  {%- comment -%} The 2021 Model X in Red Multi-Coat is drawn with an earlier trim only. {%- endcomment -%}
-  {%- if tp_body == "x-2021" and tp_paint == "PPMR" -%}{%- assign tp_trim = "MTX10" -%}{%- endif -%}
-  {%- capture tesla_render -%}https://static-assets.tesla.com/configurator/compositor?context=design_studio_2&options={% if tp_trim != "" %}${{ tp_trim }},{% endif %}${{ tp_paint }},${{ tp_rim }}{% if tp_inside != "" %},${{ tp_inside }}{% endif %}&view=STUD_3QTR&model={{ tp_model }}&size=1920&bkba_opt=1{%- endcapture -%}
-{%- endif -%}
 
 {%- comment -%}
 The Dashboard layout's half and quadrant views, in the full view's manner: the battery outlined, as many other readings as the box
@@ -493,12 +321,12 @@ there to a whole pixel, once now and once loaded. The same in Calendar, CrowdStr
 {%- comment -%} The full layout, shown by full.liquid and by the Frame's split views. {%- endcomment -%}
 {%- capture lp_full -%}
 {% if has_car == false %}
-  {{ no_data | replace: 'class="layout ', 'class="layout tf-standard ' }}
+  {{ no_data }}
 {% else %}
 {%- comment -%}
 TRMNL OG and X: each Layout choice as sections on a grid that fills the screen's height less a margin at the bottom, each row of
 cards an equal share, never less than its content. The battery is outlined, the rest plain under a rule. In portrait the cards
-stack in one or two columns. The Frame hides these and draws its own view (full.liquid).
+stack in one or two columns. The Frame's full view is its own design (full.liquid).
 {%- endcomment -%}
 <style>
   .tc-wrap { width: 100%; height: calc(100% - 64px); }
@@ -540,7 +368,7 @@ stack in one or two columns. The Frame hides these and draws its own view (full.
 </style>
 {% case style %}
 {% when "battery" %}
-<div class="layout tf-standard layout--col layout--top layout--stretch-x">
+<div class="layout layout--col layout--top layout--stretch-x">
 <div class="tc-wrap"><div class="tc-grid tc-focus">
   <div class="tc-card tc-box tc-hero">
     <span class="value value--mega lg:value--giga value--tnums text--center">{{ battery }}%</span>
@@ -563,33 +391,35 @@ stack in one or two columns. The Frame hides these and draws its own view (full.
 </div></div>
 </div>
 {% when "list" %}
-<div class="layout tf-standard layout--col layout--top layout--stretch-x">
+{%- assign row_size = "label--base lg:label--xlarge" -%}
+<div class="layout layout--col layout--top layout--stretch-x">
 <div class="tc-wrap"><div class="tc-grid tc-two">
   <div class="tc-card tc-plain"><div class="tc-rows">
-    {% render 'row', name: "BATTERY", value: battery_text, size: "label--base lg:label--xlarge" %}
-    {% render 'row', name: "RANGE", value: range_text, size: "label--base lg:label--xlarge" %}
-    {% render 'row', name: "CHARGE LIMIT", value: limit_text, size: "label--base lg:label--xlarge" %}
-    {% render 'row', name: "CHARGING", value: charge_status, size: "label--base lg:label--xlarge" %}
-    {% if charge_detail != "" %}{% render 'row', name: "RATE", value: charge_detail, size: "label--base lg:label--xlarge" %}{% endif %}
-    {% render 'row', name: "LOCKS", value: lock_text, alert: unlocked, size: "label--base lg:label--xlarge" %}
-    {% render 'row', name: "SENTRY", value: sentry_text, size: "label--base lg:label--xlarge" %}
-    {% render 'row', name: "OPEN", value: open_short, alert: anything_open, size: "label--base lg:label--xlarge" %}
+    {% render 'row', name: "BATTERY", value: battery_text, size: row_size %}
+    {% render 'row', name: "RANGE", value: range_text, size: row_size %}
+    {% render 'row', name: "CHARGE LIMIT", value: limit_text, size: row_size %}
+    {% render 'row', name: "CHARGING", value: charge_status, size: row_size %}
+    {% if charge_detail != "" %}{% render 'row', name: "RATE", value: charge_detail, size: row_size %}{% endif %}
+    {% render 'row', name: "LOCKS", value: lock_text, alert: unlocked, size: row_size %}
+    {% render 'row', name: "SENTRY", value: sentry_text, size: row_size %}
+    {% render 'row', name: "OPEN", value: open_short, alert: anything_open, size: row_size %}
   </div></div>
   <div class="tc-card tc-plain"><div class="tc-rows">
-    {% render 'row', name: "CLIMATE", value: climate_text, size: "label--base lg:label--xlarge" %}
-    {% render 'row', name: "TEMPERATURE", value: temps, size: "label--base lg:label--xlarge" %}
-    {% if show_location %}{% render 'row', name: "LOCATION", value: place_text, size: "label--base lg:label--xlarge" %}{% endif %}
-    {% render 'row', name: "LAST DRIVE", value: drive_text, size: "label--base lg:label--xlarge" %}
-    {% render 'row', name: "TIRES", value: tires_text, size: "label--base lg:label--xlarge" %}
-    {% render 'row', name: "ODOMETER", value: odometer_text, size: "label--base lg:label--xlarge" %}
-    {% if health_percent != "" %}{% render 'row', name: "BATTERY HEALTH", value: health_text, size: "label--base lg:label--xlarge" %}{% endif %}
-    {% render 'row', name: "SOFTWARE", value: software_text, size: "label--base lg:label--xlarge" %}
-    {% if update_waiting %}{% render 'row', name: "UPDATE", value: update_text, alert: true, size: "label--base lg:label--xlarge" %}{% endif %}
+    {% render 'row', name: "CLIMATE", value: climate_text, size: row_size %}
+    {% render 'row', name: "TEMPERATURE", value: temps, size: row_size %}
+    {% if show_location %}{% render 'row', name: "LOCATION", value: place_text, size: row_size %}{% endif %}
+    {% render 'row', name: "LAST DRIVE", value: drive_text, size: row_size %}
+    {% render 'row', name: "TIRES", value: tires_text, size: row_size %}
+    {% render 'row', name: "ODOMETER", value: odometer_text, size: row_size %}
+    {% if health_percent != "" %}{% render 'row', name: "BATTERY HEALTH", value: health_text, size: row_size %}{% endif %}
+    {% render 'row', name: "SOFTWARE", value: software_text, size: row_size %}
+    {% if update_waiting %}{% render 'row', name: "UPDATE", value: update_text, alert: true, size: row_size %}{% endif %}
   </div></div>
 </div></div>
 </div>
 {% when "trip" %}
-<div class="layout tf-standard layout--col layout--top layout--stretch-x">
+{%- assign row_size = "label--small lg:label--xlarge" -%}
+<div class="layout layout--col layout--top layout--stretch-x">
 <div class="tc-wrap"><div class="tc-grid tc-two">
   <div class="tc-trip-left">
     {% if show_location %}
@@ -604,10 +434,10 @@ stack in one or two columns. The Frame hides these and draws its own view (full.
       <span class="value value--base lg:value--xlarge value--tnums">{{ battery }}%</span>
       {% render 'battery_bar', size: "progress-bar--base", range: range, dist_unit: dist_unit, limit: limit, battery: battery %}
       <div class="tc-rows">
-      {% render 'row', name: "CHARGING", value: charge_status, size: "label--small lg:label--xlarge" %}
+      {% render 'row', name: "CHARGING", value: charge_status, size: row_size %}
       {% if charging %}
-      {% render 'row', name: "POWER", value: charge_power_text, size: "label--small lg:label--xlarge" %}
-      {% if charge_eta_text %}{% render 'row', name: charge_eta_name, value: charge_eta_text, size: "label--small lg:label--xlarge" %}{% endif %}
+      {% render 'row', name: "POWER", value: charge_power_text, size: row_size %}
+      {% if charge_eta_text %}{% render 'row', name: charge_eta_name, value: charge_eta_text, size: row_size %}{% endif %}
       {% endif %}
       </div>
     </div>
@@ -617,19 +447,19 @@ stack in one or two columns. The Frame hides these and draws its own view (full.
     {% if has_drive %}<span class="value value--base lg:value--xlarge value--tnums">{{ drive_distance }} {{ dist_unit }}</span>{% else %}<span class="value value--large">None yet</span>{% endif %}
     {% if has_drive %}
     <div class="tc-rows">
-    {% if show_location and drive_from != "" %}{% render 'row', name: "FROM", value: drive_from, size: "label--small lg:label--xlarge" %}{% endif %}
-    {% if show_location and drive_to != "" %}{% render 'row', name: "TO", value: drive_to, size: "label--small lg:label--xlarge" %}{% endif %}
-    {% render 'row', name: "TIME", value: drive_duration, size: "label--small lg:label--xlarge" %}
-    {% render 'row', name: "ENERGY", value: energy_text, size: "label--small lg:label--xlarge" %}
-    {% if drive_battery != "" %}{% render 'row', name: "BATTERY", value: drive_battery, size: "label--small lg:label--xlarge" %}{% endif %}
-    {% render 'row', name: "ENDED", value: drive_ago, size: "label--small lg:label--xlarge" %}
+    {% if show_location and drive_from != "" %}{% render 'row', name: "FROM", value: drive_from, size: row_size %}{% endif %}
+    {% if show_location and drive_to != "" %}{% render 'row', name: "TO", value: drive_to, size: row_size %}{% endif %}
+    {% render 'row', name: "TIME", value: drive_duration, size: row_size %}
+    {% render 'row', name: "ENERGY", value: energy_text, size: row_size %}
+    {% if drive_battery != "" %}{% render 'row', name: "BATTERY", value: drive_battery, size: row_size %}{% endif %}
+    {% render 'row', name: "ENDED", value: drive_ago, size: row_size %}
     </div>
     {% endif %}
   </div>
 </div></div>
 </div>
 {% else %}
-<div class="layout tf-standard layout--col layout--top layout--stretch-x">
+<div class="layout layout--col layout--top layout--stretch-x">
 <div class="tc-wrap"><div class="tc-grid tc-dash">
   <div class="tc-card tc-box tc-battery">
     <span class="label label--base lg:label--large text--bold label--gray 1bit:text--black">BATTERY</span>
@@ -687,8 +517,7 @@ stack in one or two columns. The Frame hides these and draws its own view (full.
 {% endcase %}
 {% endif %}
 {%- endcapture -%}
-{%- capture lp_full_title -%}{% render 'title_bar', car_name: car_name, status_line: status_line %}{{ whole_pixels }}
-{%- endcapture -%}
+{%- capture lp_full_title -%}{% render 'title_bar', car_name: car_name, status_line: status_line %}{%- endcapture -%}
 {%- comment -%}
 The Frame's split views: a half or a quarter of its 2560 by 1440 has about as many pixels as a whole OG or X, so each shows the
 plugin's full layout (lp_full, and lp_full_title where full.liquid adds the title bar itself), drawn as an X screen of at least

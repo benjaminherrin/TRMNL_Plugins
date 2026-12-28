@@ -32,11 +32,11 @@ class CalendarTransformTest(unittest.TestCase):
                           ("Monthly all-hands", "11:00", "12:00", "now"), ("Review with the west coast", "11:00", "12:00", "now"),
                           ("Planning (moved)", "16:00", "16:30", "next"), ("Late deploy", "23:00", "…", "later")],
                          [(e["t"], e["ps"], e["pe"], e["st"]) for e in data["events"]])
-        notes = {e["t"]: e["n"] for e in data["events"]}
-        self.assertEqual("Home · In person · Daily sync with the team · Room 4", notes["Team stand-up, daily"])
-        self.assertEqual("Work · Online · Quarter review and questions", notes["Monthly all-hands"])  # online by its URL
-        self.assertEqual("Work · Online · Microsoft Teams Meeting", notes["Review with the west coast"])  # by its place; Teams' lines left out
-        self.assertEqual(("", False, False), (data["done"], data["fill"], data["split_times"]))
+        notes = {e["t"]: (e["n"], e["p"], e["d"]) for e in data["events"]}
+        self.assertEqual(("Home · In person", "Room 4", ""), notes["Team stand-up, daily"])  # no details by default
+        self.assertEqual(("Work · Online", "", ""), notes["Monthly all-hands"])  # online by its URL
+        self.assertEqual(("Work · Online", "Microsoft Teams Meeting", ""), notes["Review with the west coast"])  # by its place
+        self.assertEqual(("", [], False, False), (data["done"], data["days"], data["more_days"], data["split_times"]))
 
     def test_one_link_is_read_without_idx_and_a_calendar_without_a_name_has_a_number(self):
         data = self.one(event("Dentist", "2026-12-22T15:00:00-05:00", "2026-12-22T16:00:00-05:00"), title="")
@@ -47,7 +47,7 @@ class CalendarTransformTest(unittest.TestCase):
         party = event("Party", "2026-12-22T20:00:00-05:00", "2026-12-23T00:00:00-05:00")
         night = event("Night train", "2026-12-23T22:00:00-05:00", "2026-12-24T07:00:00-05:00")
         call = event("Call", "2026-12-23T09:00:00-05:00")
-        data = self.one(party, night, call, fill_screen="yes")
+        data = self.one(party, night, call, show_days="fill")
         self.assertEqual([("20:00", "00:00")], [(e["ps"], e["pe"]) for e in data["events"]])
         self.assertEqual([("09:00", ""), ("22:00", "…")], [(e["ps"], e["pe"]) for e in data["days"][0]["events"]])
         self.assertEqual(1, len(data["days"]))  # a timed event is listed once, on its first day
@@ -63,18 +63,13 @@ class CalendarTransformTest(unittest.TestCase):
         self.assertEqual((False, True, {("", "")}), (data["show_time"], data["split_times"], {(e["ps"], e["pe"]) for e in data["events"]}))
 
     def test_details_on_one_two_or_all_lines(self):
-        def details(value, sample="details"):
-            data = self.agenda(sample, detail_lines=value)
-            return data["two_lines"], {e["t"]: (e["n"], e.get("d")) for e in data["events"]}
-        hands, review = "Monthly all-hands", "Review with the west coast"
-        for value in ("none", "", None):  # none is the default
-            self.assertEqual((False, ("Work · Online", None)), (details(value)[0], details(value)[1][hands]))
-        self.assertEqual((False, ("Work · Online · Quarter review and questions", None)), (details("1")[0], details("1")[1][hands]))  # beside the title
-        two, shown = details("2")
-        self.assertEqual((True, ("Work · Online", "Quarter review and questions\nNumbers, product, hiring")), (two, shown[hands]))
-        two, shown = details("all")
-        self.assertEqual((False, "Quarter review and questions\nNumbers, product, hiring\nSend questions before noon"), (two, shown[hands][1]))
-        self.assertEqual("Read the draft first\nDecide on the launch date", shown[review][1])  # without the Teams block and HTML
+        def details(value):
+            data = self.agenda("details", detail_lines=value)
+            return data["detail_lines"], {e["t"]: e["d"] for e in data["events"]}
+        hands, notes = "Monthly all-hands", ["Quarter review and questions", "Numbers, product, hiring", "Send questions before noon"]
+        for value, given, lines in (("none", 0, 0), ("", 0, 0), (None, 0, 0), ("1", 1, 1), ("2", 2, 2), ("all", "all", 3)):
+            self.assertEqual((given, "\n".join(notes[:lines])), (details(value)[0], details(value)[1][hands]))
+        self.assertEqual("Read the draft first\nDecide on the launch date", details("all")[1]["Review with the west coast"])  # no Teams block, no HTML
         long = self.one(event("Trip", "2026-12-22T15:00:00-05:00", DESCRIPTION="word " * 400), detail_lines="all")["events"][0]["d"]
         self.assertEqual((True, "…"), (len(long) <= 1000, long[-1]))
 
@@ -108,9 +103,9 @@ class CalendarTransformTest(unittest.TestCase):
         empty = self.agenda(data={}, ics_urls="")
         self.assertEqual(([], [], []), (empty["calendars"], empty["failed"], empty["events"]))
 
-    def test_fill_the_screen_adds_the_coming_days_with_events(self):
-        self.assertEqual([], self.agenda()["days"])  # off by default
+    def test_fill_screen_adds_the_coming_days_with_events(self):
         data = self.agenda("fill")
+        self.assertEqual((True, False), (data["more_days"], data["two_days"]))
         headings = [day["heading"] for day in data["days"]]
         self.assertEqual(["Wed, Dec 23", "Thu, Dec 24", "Fri, Dec 25"], headings[:3])
         self.assertEqual(len(headings), len(set(headings)))
@@ -118,7 +113,16 @@ class CalendarTransformTest(unittest.TestCase):
         self.assertEqual((["Winter break"], ["Groceries delivered", "Grandparents arrive"]),
                          tuple([e["t"] for e in data["days"][0][kind]] for kind in ("all_day", "events")))
         year = event("A long one", "2026-12-20T00:00:00-05:00", "2027-12-20T00:00:00-05:00", all_day=True)
-        self.assertEqual(45, len(self.one(year, fill_screen="yes")["days"]))
+        self.assertEqual(45, len(self.one(year, show_days="fill")["days"]))
+
+    def test_two_days_are_today_and_tomorrow_with_or_without_events(self):
+        data = self.agenda("two-days")
+        self.assertEqual((True, True, ["Wed, Dec 23"]), (data["more_days"], data["two_days"], [day["heading"] for day in data["days"]]))
+        self.assertEqual((["Winter break"], ["Groceries delivered", "Grandparents arrive"]),
+                         tuple([e["t"] for e in data["days"][0][kind]] for kind in ("all_day", "events")))
+        later = event("Later", "2026-12-24T09:00:00-05:00", "2026-12-24T10:00:00-05:00")
+        self.assertEqual([{"heading": "Wed, Dec 23", "all_day": [], "events": []}], self.one(later, show_days="2")["days"])
+        self.assertEqual([], self.agenda(data={}, ics_urls="https://a.invalid/x.ics", show_days="2")["days"])  # a failed link is not an empty day
 
 
 class CalendarSamplesTest(unittest.TestCase):

@@ -10,7 +10,7 @@ const CLOUDS = {
   'eu-1': 'https://api.eu-1.crowdstrike.com', 'us-gov-1': 'https://api.laggar.gcw.crowdstrike.com',
 };
 const OPEN = ['new', 'in_progress', 'reopened'], CHANNELS = ['n', 'n-1', 'n-2'];
-const MAX_COLUMNS = 4, MAX_HOSTS = 100, MAX_ALERTS = 50, MAX_SCANS = 100, LOOKBACK_DAYS = 30;
+const MAX_COLUMNS = 4, MAX_HOSTS = 100, MAX_ALERTS = 50, MAX_SCANS = 40, LOOKBACK_DAYS = 30;
 // LaraPaper stops a transform after 5 seconds and keeps the polled answer (the token) instead. It answers requests one after
 // another, so the hosts come first, and what has not been read by this time is left out and named on the screen.
 const TIME_LIMIT = 4000;
@@ -40,6 +40,7 @@ function ago(time, now) {
 }
 
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+const canScan = (device) => ['Windows', 'Mac'].includes(device.platform_name); // Falcon scans no Linux host on demand
 const byId = (items) => Object.fromEntries(items.map((item) => [item.id, item]));
 
 // A prevention policy's settings turned on, of all it has: 31/31.
@@ -91,11 +92,14 @@ async function run(input) {
   const since = new Date(now - LOOKBACK_DAYS * 864e5).toISOString().replace(/\.\d+Z$/, 'Z');
   const alertAnswer = await read('alerts', '/alerts/combined/alerts/v1',
     { filter: `created_timestamp:>='${since}'`, sort: 'created_timestamp|desc', limit: MAX_ALERTS });
-  const updatePolicies = byId(await list('sensor update', '/policy/combined/sensor-update/v2?limit=100'));
-  const preventionPolicies = byId(await list('prevention', '/policy/combined/prevention/v1?limit=100'));
-  const builds = await list('builds', '/policy/combined/sensor-update-builds/v1');
-  const scans = await details('scans', '/ods/entities/scan-hosts/v1',
-    await list('scans', `/ods/queries/scan-hosts/v1?limit=${MAX_SCANS}&sort=${encodeURIComponent('last_updated|desc')}`));
+  // Only what the screen shows: the policies in use, and the scans of the hosts that get a column.
+  const shown = devices.slice(0, MAX_COLUMNS), scanned = shown.filter(canScan).map((device) => device.device_id);
+  const inUse = (hosts, kind) => [...new Set(hosts.map((device) => device.device_policies?.[kind]?.policy_id).filter(Boolean))];
+  const updatePolicies = byId(await details('sensor update', '/policy/entities/sensor-update/v2', inUse(devices, 'sensor_update')));
+  const preventionPolicies = byId(await details('prevention', '/policy/entities/prevention/v1', inUse(shown, 'prevention')));
+  const builds = shown.length ? await list('builds', '/policy/combined/sensor-update-builds/v1') : [];
+  const scans = await details('scans', '/ods/entities/scan-hosts/v1', scanned.length ? await list('scans', `/ods/queries/scan-hosts/v1?${
+    new URLSearchParams({ filter: `host_id:['${scanned.join("','")}']`, sort: 'last_updated|desc', limit: MAX_SCANS })}`) : []);
   scans.sort((a, b) => String(b.completed_on || b.last_updated || '').localeCompare(String(a.completed_on || a.last_updated || '')));
 
   const alerts = alertAnswer.resources ?? [], open = alerts.filter((alert) => OPEN.includes(alert.status)), problems = [];
@@ -115,7 +119,7 @@ async function run(input) {
       seen: device.last_seen ? ago(Date.parse(device.last_seen), now) : 'never',
       sensor: sensor || '--', channel: channelOf(builds, platform, sensor), sensor_state: state,
       prevention: prevention(preventionPolicies[prevented?.policy_id]), uninstall: update?.uninstall_protection === 'ENABLED' ? 'On' : 'Off',
-      scan: ['Windows', 'Mac'].includes(platform) ? scanText(scans, device.device_id, now) : '', // Falcon scans no Linux host on demand
+      scan: canScan(device) ? scanText(scans, device.device_id, now) : '',
       alerts: own.length, open: ownOpen, attention: status !== 'online' || ownOpen > 0 || state === 'Update pending',
     };
   });

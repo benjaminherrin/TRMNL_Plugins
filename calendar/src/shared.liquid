@@ -1,17 +1,18 @@
 {%- comment -%}
 Calendar: the events of the calendar links in the plugin's settings, polled by LaraPaper and shaped by transform.js.
 Variables: title, heading (Tue, Dec 22), short_date (the same without the comma), updated (the time), calendars (their names),
-failed (the names of those that could not be read), all_day [{t: title, n: the notes beside it, d: the details under it, with
-"Show details" at two lines or all}], events [{t, n, d, ps and pe: the start and end times, 09:30, or … on another day, st: past,
-now, next or later}], done (what to say when nothing is left today), fill and days ("Fill the screen": the coming days that have
-events, [{heading, all_day, events}]), two_lines, show_time, split_times, hide_title_bar.
+failed (the names of those that could not be read), all_day [{t: title, n: its calendar and online or in person, p: its location,
+d: lines of its notes}], events [{t, n, p, d, ps and pe: the start and end times, 09:30, or … on another day, st: past, now, next
+or later}], done (what to say when nothing is left today), days (the days after today, [{heading, all_day, events}]:
+tomorrow with "Show days" on two days, which sets two_days, or those that have events with it on "Fill screen"), more_days (either
+of the two), detail_lines (0, 1, 2 or all), show_time, split_times, hide_title_bar.
 
 Drawn like TRMNL's own calendar plugins. A wide box has their CalDAV agenda: a day band, then a row per event, a dark pill with
 its times, 09:00-09:30, and the title with its notes in small type; with "Split start and end times" on, the end time has a
 pill of its own at the right. A narrow box (the half vertical view, and a quadrant on the X) has their list items: a dithered bar
 with the event's number, the title, the notes, the times and the details under them. Past events are gray, struck through. The
-script in cal_fit shortens details and hides rows that do not fit. A box at least 1200 px wide (the Frame) sets "Fill the screen"
-in two columns.
+script in cal_fit moves a location that does not fit beside its title to the details' first line, shortens details, and hides rows
+that do not fit. A box at least 1200 px wide (the Frame) sets more days than today in two columns.
 {%- endcomment -%}
 {%- capture cal_style -%}
 <style>
@@ -37,10 +38,9 @@ in two columns.
   .cal-notes { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .cal-range, .cal-bar { display: none; }
   .cal-bar { grid-row: span 2; }
-  /* The details under the title, in the notes' type: two lines, or as many as there are. */
+  /* The details under the title, in the notes' type. cal_fit sets how many lines show. */
   .cal-details { grid-column: 2 / -1; min-width: 0; margin-top: 2px; line-height: 1.3 !important; white-space: pre-line;
     display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
-  .cal--two .cal-details { -webkit-line-clamp: 2; }
   .cal-row--past .cal-pill { background: #fff; color: #555 !important; border-color: #555; }
   .cal-row--past .cal-title, .cal-row--past .cal-notes, .cal-row--past .cal-details { color: #555 !important; }
   /* Struck through as well as gray: a 1-bit screen has no gray. */
@@ -82,20 +82,20 @@ in two columns.
     .cal-notes, .cal-details { display: none !important; }
     .cal .cal-row.cal-row { grid-template-columns: auto minmax(0, 1fr) !important; align-items: center !important; }
     .cal .cal-row.cal-row > .cal-pill:first-child { display: inline-block !important; }
-    .cal .cal-row.cal-row > .cal-pill:last-child, .cal .cal-row .cal-bar, .cal .cal-row .cal-range { display: none !important; }
+    .cal .cal-row.cal-row > .cal-pill--end, .cal .cal-row .cal-bar, .cal .cal-row .cal-range { display: none !important; }
   }
   @container cal (max-height: 230px) { .cal-earlier { display: none !important; } }
   /* Times switched off in the settings: the title and its notes alone. */
   .cal .cal-row.cal-row--notime { display: block; }
-  /* "Fill the screen": each coming day under its own band; in a box at least 1200 px wide (the Frame), two columns. */
+  /* Each day after today has its own band; in a box at least 1200 px wide (the Frame), two columns. */
   .cal-group { flex: none; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .screen--lg .cal-group { gap: 12px; }
   .cal .cal-group > .cal-day { display: flex !important; }
   @container cal (min-width: 1200px) {
-    .cal--fill .cal-list { display: block; flex: 1 1 0; columns: 2; column-gap: 40px; column-fill: auto; }
-    .cal--fill .cal-group { display: block; }
-    .cal--fill .cal-list > .cal-row, .cal--fill .cal-list > .cal-line, .cal--fill .cal-group > * { break-inside: avoid; margin-bottom: 12px; }
-    .cal--fill .cal-group > .cal-day { break-after: avoid; }
+    .cal--days .cal-list { display: block; flex: 1 1 0; columns: 2; column-gap: 40px; column-fill: auto; }
+    .cal--days .cal-group { display: block; }
+    .cal--days .cal-list > .cal-row, .cal--days .cal-list > .cal-line, .cal--days .cal-group > * { break-inside: avoid; margin-bottom: 12px; }
+    .cal--days .cal-group > .cal-day { break-after: avoid; }
   }
   /* A quadrant is read from closer: rows at 85 % and one line each, so more of the day fits. */
   .view--quadrant .cal-row { zoom: 0.85; }
@@ -109,8 +109,8 @@ in two columns.
 
 {%- comment -%} An event's row (st: allday, past, now, next, later, or coming for a coming day's). {%- endcomment -%}
 {% template cal_row %}
-{%- capture title -%}<span class="cal-main"><span class="cal-title title lg:title--large">{{ item.t }}</span>{% if item.n != "" %}<span class="cal-notes description lg:description--large">{{ item.n }}</span>{% endif %}</span>{%- endcapture -%}
-{%- capture details -%}{% if item.d %}<span class="cal-details description lg:description--large">{{ item.d }}</span>{% endif %}{%- endcapture -%}
+{%- capture title -%}<span class="cal-main"><span class="cal-title title lg:title--large">{{ item.t | escape }}</span><span class="cal-notes description lg:description--large">{{ item.n | escape }}{% if item.p != "" %}<span class="cal-place">{% if item.n != "" %} · {% endif %}<span>{{ item.p | escape }}</span></span>{% endif %}</span></span>{%- endcapture -%}
+{%- capture details -%}<span class="cal-details description lg:description--large" style="display:none">{{ item.d | escape }}</span>{%- endcapture -%}
 {%- if st == 'allday' -%}
     <div class="cal-row cal-row--allday" data-st="allday">
       <span class="cal-pill label lg:label--large text--bold">ALL DAY</span>
@@ -130,7 +130,7 @@ in two columns.
         {{ title }}
         <span class="cal-range cal-pill label label--small lg:label--base text--bold">{{ item.ps }}{% if item.pe != "" %} - {{ item.pe }}{% endif %}</span>
       </span>
-      {% if split %}<span class="cal-pill label lg:label--large text--bold">{{ item.pe }}</span>{% endif %}
+      {% if split %}<span class="cal-pill cal-pill--end label lg:label--large text--bold">{{ item.pe }}</span>{% endif %}
       {{ details }}
     </div>
 {%- endif -%}
@@ -159,7 +159,7 @@ in two columns.
   </div>
 </div>
 {%- else -%}
-<div class="cal{% if fill %} cal--fill{% endif %}{% if split_times %} cal--split{% endif %}{% if two_lines %} cal--two{% endif %}">
+<div class="cal{% if more_days %} cal--days{% endif %}{% if two_days %} cal--two-days{% endif %}{% if split_times %} cal--split{% endif %}" data-lines="{{ detail_lines }}">
   <div class="cal-day"><span class="label lg:label--large text--bold">{{ heading }}</span></div>
   <div class="cal-list">
     <span class="cal-earlier cal-line label label--small lg:label--base label--gray 1bit:text--black" style="display:none"></span>
@@ -178,6 +178,7 @@ in two columns.
       {%- assign index = day.all_day.size | plus: forloop.index -%}
       {% render 'cal_row', item: item, index: index, st: 'coming', split: split_times, show_time: show_time %}
       {%- endfor -%}
+      {%- if day.all_day.size == 0 and day.events.size == 0 -%}<span class="cal-line title title--small lg:title--base">No events</span>{%- endif -%}
       <span class="cal-line cal-daymore label label--small lg:label--base text--bold" style="display:none"></span>
     </div>
     {%- endfor -%}
@@ -186,9 +187,13 @@ in two columns.
 {%- endif -%}
 {%- endcapture -%}
 
-{%- comment -%} Hides the rows that do not fit, 4 px to spare under the last: the coming days from the last, then today's past
-events from the earliest ("N earlier"); then today's details lose lines, the longest first, down to one each; then its later
-events go, from the last ("+N more"). All-day events always stay, and so does one that is under way or next. {%- endcomment -%}
+{%- comment -%}
+Sets each event's details: its location first when that does not fit beside the title, then its notes, up to the lines the settings
+allow. Then hides the rows that do not fit, 4 px to spare under the last: the coming days from the last, then today's past events
+from the earliest ("N earlier"); then today's details lose lines, the longest first, down to one each; then its later events go,
+from the last ("+N more"). All-day events always stay, and so does one that is under way or next. With two days, both matter: past
+events go first, then lines of either day's details, tomorrow's events down to one, and today's later ones.
+{%- endcomment -%}
 {%- capture cal_fit -%}
 <script>
 (function () {
@@ -198,13 +203,28 @@ events go, from the last ("+N more"). All-day events always stay, and so does on
     var rows = Array.from(list.querySelectorAll('.cal-row')), days = Array.from(list.querySelectorAll('.cal-group'));
     var earlier = list.querySelector('.cal-earlier'), more = list.querySelector('.cal-more'), past = 0, later = 0;
     rows.concat(days).forEach(function (el) { show(el, true); });  /* from the start: run once now and once loaded */
-    list.querySelectorAll('.cal-details').forEach(function (el) { el.style.webkitLineClamp = ''; });
     [earlier, more].concat(Array.from(list.querySelectorAll('.cal-daymore'))).forEach(function (el) { show(el, false); });
     if (!list.closest('.cal--split')) {  /* the front pills as wide as the widest, so the titles line up */
       var pills = Array.from(list.querySelectorAll('.cal-row > .cal-pill'));
       pills.forEach(function (p) { p.style.minWidth = ''; });
       var widest = Math.max.apply(null, pills.map(function (p) { return p.offsetWidth; }));
       pills.forEach(function (p) { p.style.minWidth = widest + 'px'; });
+    }
+    var most = list.closest('.cal').dataset.lines;
+    if (most !== '0') {
+      list.querySelectorAll('.cal-place').forEach(function (place) { show(place, true); });
+      var tight = rows.map(function (row) {  /* measured for all rows before any changes: one layout, not one a row */
+        var notes = row.querySelector('.cal-notes');
+        return !notes.offsetWidth || notes.scrollWidth > notes.clientWidth;
+      });
+      rows.forEach(function (row, i) {
+        var place = row.querySelector('.cal-place'), details = row.querySelector('.cal-details'), moved = place && tight[i];
+        details.notes = details.notes || details.textContent.split('\n').filter(Boolean);
+        if (moved) show(place, false);
+        details.textContent = (moved ? [place.lastElementChild.textContent] : []).concat(details.notes).slice(0, +most || undefined).join('\n');
+        details.style.webkitLineClamp = +most || '';
+        show(details, details.textContent);
+      });
     }
     var columns = getComputedStyle(list).columnCount !== 'auto';
     function over() {
@@ -221,23 +241,35 @@ events go, from the last ("+N more"). All-day events always stay, and so does on
       longest.el.style.webkitLineClamp = longest.lines - 1;
       return true;
     }
-    function hideOne() {
-      var coming = days.filter(shown), day = coming.pop();
-      if (day) {
-        var all = Array.from(day.querySelectorAll('.cal-row')), some = all.filter(shown), rest = day.querySelector('.cal-daymore');
-        if (some.length < 2) { if (coming.length || !shorten(some)) show(day, false); return true; }  /* the last one left is shortened first */
-        show(some.pop(), false);
-        rest.textContent = '+' + (all.length - some.length) + ' more'; show(rest, true);
-        return true;
-      }
-      var gone = left(['past'])[0];
-      if (gone) { show(gone, false); earlier.textContent = ++past + ' earlier'; show(earlier, true); return true; }
-      if (shorten(rows)) return true;
-      var last = left(['later']).pop() || left(['now', 'next']).slice(1).pop();
-      if (last) { show(last, false); more.textContent = '+' + ++later + ' more'; show(more, true); return true; }
-      return false;
+    /* Each step takes one thing away, or returns false when it has nothing left to take. */
+    function comingRow() {
+      var day = days.filter(shown).pop(), all = day ? Array.from(day.querySelectorAll('.cal-row')) : [], some = all.filter(shown);
+      if (some.length < 2) return false;
+      show(some.pop(), false);
+      var rest = day.querySelector('.cal-daymore'); rest.textContent = '+' + (all.length - some.length) + ' more'; show(rest, true);
+      return true;
     }
-    while (over() && hideOne()) { /* until it fits */ }
+    function comingDay() {
+      var coming = days.filter(shown), day = coming.pop();
+      if (!day) return false;
+      if (coming.length || !shorten(Array.from(day.querySelectorAll('.cal-row')))) show(day, false);  /* the last one left is shortened first */
+      return true;
+    }
+    function pastRow() {
+      var gone = left(['past'])[0];
+      if (gone) { show(gone, false); earlier.textContent = ++past + ' earlier'; show(earlier, true); }
+      return !!gone;
+    }
+    function detailLine() { return shorten(rows); }
+    function laterRow() {
+      var last = left(['later']).pop() || left(['now', 'next']).slice(1).pop();
+      if (last) { show(last, false); more.textContent = '+' + ++later + ' more'; show(more, true); }
+      return !!last;
+    }
+    var steps = list.closest('.cal--two-days') ? [pastRow, detailLine, comingRow, laterRow, comingDay] : [comingRow, comingDay, pastRow, detailLine, laterRow];
+    days.forEach(function (day) { show(day, false); });
+    days.some(function (day) { show(day, true); return over(); });  /* the coming days up to the first that does not fit */
+    while (over() && steps.some(function (step) { return step(); })) { /* until it fits */ }
   }); }
   fit();
   window.addEventListener('load', fit);
@@ -248,8 +280,8 @@ events go, from the last ("+N more"). All-day events always stay, and so does on
 {% template title_bar %}
 <div class="title_bar">
   <svg class="image" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" style="fill:none;stroke:#000;stroke-width:2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-  <span class="title">{{ title | default: "Calendar" }}</span>
-  <span class="instance">{{ short_date }}{% if failed.size > 0 %} · {{ failed | join: ", " }} unavailable{% endif %}{% if updated %} · {{ updated }}{% endif %}</span>
+  <span class="title">{{ title | default: "Calendar" | escape }}</span>
+  <span class="instance">{{ short_date }}{% if failed.size > 0 %} · {{ failed | join: ", " | escape }} unavailable{% endif %}{% if updated %} · {{ updated }}{% endif %}</span>
 </div>
 {% endtemplate %}
 {%- comment -%}

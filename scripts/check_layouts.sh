@@ -32,7 +32,7 @@ cleanup() {
 trap cleanup EXIT
 if [[ "$(uname)" == Darwin ]]; then
     podman machine inspect "$NAME" >/dev/null 2>&1 \
-        || step "Creating Podman's machine" podman machine init --cpus 2 --memory 1536 --disk-size 20 "$NAME"
+        || step "Creating Podman's machine" podman machine init --cpus 2 --memory 2048 --disk-size 20 "$NAME"
     if [[ "$(podman machine inspect "$NAME" --format '{{.State}}')" != running ]]; then
         step "Starting Podman's machine" podman machine start "$NAME" >/dev/null
         started=1
@@ -48,7 +48,7 @@ if ! podman container exists "$NAME"; then
     step "Pulling $IMAGE" podman pull --quiet "$IMAGE" >/dev/null
     ( umask 077; printf '%s\n' "APP_KEY=base64:$(openssl rand -base64 32)" "APP_URL=http://127.0.0.1:$PORT" \
         APP_TIMEZONE=America/New_York DB_DATABASE=database/storage/database.sqlite PHP_OPCACHE_ENABLE=1 > "$work/env" )
-    podman create --name "$NAME" --env-file "$work/env" -p "127.0.0.1:$PORT:8080" --memory 900m "$IMAGE" >/dev/null
+    podman create --name "$NAME" --env-file "$work/env" -p "127.0.0.1:$PORT:8080" --memory 1400m "$IMAGE" >/dev/null
 fi
 podman start "$NAME" >/dev/null
 ready() {
@@ -68,7 +68,7 @@ for file in prepare.mjs render.php measure.mjs sheet.mjs previews.mjs; do
     podman cp "$HERE/check/$file" "$NAME:/tmp/lpcheck/$file"
 done
 podman exec "$NAME" node /tmp/lpcheck/prepare.mjs
-step 'Rendering every plugin, view and screen (about 15 minutes for all)' \
+step 'Rendering every plugin, view and screen (about half an hour for all)' \
     podman exec -w /var/www/html "$NAME" php artisan tinker /tmp/lpcheck/render.php >"$work/render.log" 2>&1 \
     || { tail -20 "$work/render.log" >&2; fail 'Rendering stopped (above).'; }
 status=0

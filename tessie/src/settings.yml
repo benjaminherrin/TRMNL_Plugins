@@ -9,7 +9,13 @@ polling_verb: get
 framework_version: 3.4.6
 serverless_language: ''
 refresh_interval_floor: '15'
-polling_url: "https://api.tessie.com/{{ vin | strip | upcase }}/state\r\nhttps://api.tessie.com/{{ vin | strip | upcase }}/location\r\nhttps://api.tessie.com/{{ vin | strip | upcase }}/drives?limit=1&distance_format=mi\r\nhttps://api.tessie.com/battery_health?only_active=true"
+# The state and the last drive (the Frame shows it in every layout) always; battery health only for the layouts that show it, and
+# the location unless it is turned off (every layout has a view that shows it). shared.liquid tells the last two apart by what is in them.
+polling_url: |-
+  https://api.tessie.com/{{ vin | strip | upcase }}/state
+  https://api.tessie.com/{{ vin | strip | upcase }}/drives?limit=1&distance_format=mi
+  {% unless layout_style == "battery" or layout_style == "trip" %}https://api.tessie.com/battery_health?only_active=true{% endunless %}
+  {% unless show_location == false or show_location == "false" %}https://api.tessie.com/{{ vin | strip | upcase }}/location{% endunless %}
 polling_headers: authorization=bearer {{ tessie_token | strip | url_encode }}
 polling_body: ''
 oauth_enabled: 'false'

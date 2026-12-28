@@ -6,13 +6,16 @@
 // {IDX_0: {ical: [...]}, IDX_1: ...} in the links' order, and a link that failed {error: ...}. Times are shown in the
 // LaraPaper user's time zone.
 
-const MAX_EVENTS = 40, MAX_COMING = 120, COMING_DAYS = 45, MAX_TITLE = 90, MAX_PLACE = 60, MAX_NOTE = 120, MAX_DETAILS = 1000;
+const MAX_EVENTS = 40, MAX_COMING = 120, COMING_DAYS = 45, MAX_TITLE = 90, MAX_PLACE = 160, MAX_DETAILS = 1000;
 
 // A setting that is yes or no; `fallback` when it was never saved.
 const yes = (value, fallback) => (value == null || value === '' ? fallback : !['no', 'false', '0'].includes(String(value).toLowerCase()));
 
+// Making a formatter takes far longer than using it, and a calendar may have thousands of events: one of each kind is kept.
+const formatters = {};
 function parts(moment, zone, options) {
-  return Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, ...options }).formatToParts(moment).map((p) => [p.type, p.value]));
+  const formatter = formatters[JSON.stringify([zone, options])] ??= new Intl.DateTimeFormat('en-US', { timeZone: zone, ...options });
+  return Object.fromEntries(formatter.formatToParts(moment).map((p) => [p.type, p.value]));
 }
 
 // Days are YYYY-MM-DD, which sorts and compares as text.
@@ -58,6 +61,12 @@ function meetingMode({ URL, LOCATION, DESCRIPTION }) {
   return String(LOCATION || '').trim() ? 'In person' : '';
 }
 
+// An all-day event's first and last day, as written: DTEND is the day after the last one.
+function datesOf({ DTSTART, DTEND }) {
+  const first = String(DTSTART).slice(0, 10), after = String(DTEND || '').slice(0, 10);
+  return [first, after > first ? addDays(after, -1) : first];
+}
+
 // The calendars' names in the order LaraPaper polled them: one a line in the links field, blank lines left out, the first
 // link with the first name.
 function calendarsFrom(values) {
@@ -70,45 +79,41 @@ function calendarsFrom(values) {
 function run(input, moment = new Date()) {
   const { plugin_settings: settings, user } = input.trmnl;
   const values = settings.custom_fields_values, zone = user?.time_zone_iana || 'UTC';
-  const now = +moment, today = localDay(now, zone), lastDay = addDays(today, COMING_DAYS);
+  const now = +moment, today = localDay(now, zone), twoDays = values.show_days === '2';
+  const lastDay = addDays(today, twoDays ? 1 : values.show_days === 'fill' ? COMING_DAYS : 0);
   const calendars = calendarsFrom(values), failed = [];
-  const twelve = String(values.time_format || '').startsWith('12'), fill = yes(values.fill_screen, false);
+  const twelve = String(values.time_format || '').startsWith('12');
   const detailLines = { 1: 1, 2: 2, all: Infinity }[values.detail_lines] ?? 0, showTime = yes(values.show_time, true);
   const showMode = yes(values.show_mode, true), showPlace = yes(values.show_location, true);
 
-  // Each day's events, as {start, end, item}: item is what the layouts show. Coming days only with "Fill the screen" on.
+  // Each day's events, as {start, end, item}: item is what the layouts show.
   const agenda = { [today]: { all_day: [], events: [] } };
-  const add = (day, kind, event) => {
-    if (day === today || fill) (agenda[day] ??= { all_day: [], events: [] })[kind].push(event);
-  };
+  const add = (day, kind, event) => (agenda[day] ??= { all_day: [], events: [] })[kind].push(event);
   calendars.forEach((calendar, index) => {
     const source = calendars.length > 1 ? input[`IDX_${index}`] : input;
     if (!Array.isArray(source?.ical)) { failed.push(calendar); return; }
     for (const event of source.ical) {
       if (String(event.STATUS || '').toUpperCase() === 'CANCELLED' || !event.DTSTART) continue;
-      const details = noteLines(event.DESCRIPTION).slice(0, detailLines);
-      const item = { t: short(event.SUMMARY || 'Busy', MAX_TITLE), n: [calendars.length > 1 && calendar, showMode && meetingMode(event),
-        detailLines === 1 && short(details[0], MAX_NOTE), showPlace && short(event.LOCATION, MAX_PLACE)].filter(Boolean).join(' · ') };
-      if (detailLines > 1 && details.length) item.d = cut(details.join('\n'), MAX_DETAILS);
-      if (event.all_day) {
-        // The dates as written; DTEND is the day after the last one.
-        const first = String(event.DTSTART).slice(0, 10), after = String(event.DTEND || '').slice(0, 10);
-        const last = after > first ? addDays(after, -1) : first;
-        for (let day = first > today ? first : today; day <= last && day <= lastDay; day = addDays(day, 1)) add(day, 'all_day', { start: 0, item });
-        continue;
-      }
       const start = Date.parse(event.DTSTART), end = Math.max(start, Date.parse(event.DTEND) || 0);
       if (Number.isNaN(start)) continue;
-      // An event that ends at midnight ends on the day before.
-      const first = localDay(start, zone), last = localDay(end > start ? end - 1 : start, zone);
-      if (last < today) continue;
+      // Its first and last day; an event that ends at midnight ends on the day before.
+      const [from, to] = event.all_day ? datesOf(event) : [localDay(start, zone), localDay(end > start ? end - 1 : start, zone)];
+      if (to < today || from > lastDay) continue;
+      const item = { t: short(event.SUMMARY || 'Busy', MAX_TITLE), p: showPlace ? short(event.LOCATION, MAX_PLACE) : '',
+        n: [calendars.length > 1 && calendar, showMode && meetingMode(event)].filter(Boolean).join(' · '),
+        d: detailLines ? cut(noteLines(event.DESCRIPTION).slice(0, detailLines).join('\n'), MAX_DETAILS) : '' };
+      let day = from > today ? from : today;
+      if (event.all_day) {
+        for (; day <= to && day <= lastDay; day = addDays(day, 1)) add(day, 'all_day', { start: 0, item });
+        continue;
+      }
       // Listed once, on its first day from today on; … stands for a start or an end on another day.
-      const day = first > today ? first : today;
-      item.ps = showTime ? (first < day ? '…' : clock(start, zone, twelve)) : '';
-      item.pe = showTime && end > start ? (last > day ? '…' : clock(end, zone, twelve)) : '';
+      item.ps = showTime ? (from < day ? '…' : clock(start, zone, twelve)) : '';
+      item.pe = showTime && end > start ? (to > day ? '…' : clock(end, zone, twelve)) : '';
       add(day, 'events', { start, end, item });
     }
   });
+  if (twoDays && failed.length < calendars.length) agenda[lastDay] ??= { all_day: [], events: [] };  // tomorrow, also without events
   for (const { all_day, events } of Object.values(agenda)) {
     for (const list of [all_day, events]) list.sort((a, b) => a.start - b.start || a.item.t.toLowerCase().localeCompare(b.item.t.toLowerCase()));
   }
@@ -132,10 +137,10 @@ function run(input, moment = new Date()) {
   }
   return {
     title: String(values.title || '').trim() || 'Calendar', heading: heading(today), short_date: heading(today).replace(',', ''),
-    updated: clock(now, zone, twelve, true), calendars, failed, all_day: allDay, events, fill, days,
+    updated: clock(now, zone, twelve, true), calendars, failed, all_day: allDay, events, days, two_days: twoDays, more_days: lastDay > today,
     // What to say when nothing is left today.
     done: calendars.length && failed.length === calendars.length ? 'No calendar could be read' : timed.some(({ item }) => item.st !== 'past') ? ''
       : timed.length ? 'Nothing else today' : allDay.length ? '' : 'No events today',
-    two_lines: detailLines === 2, show_time: showTime, split_times: yes(values.split_times, false), hide_title_bar: !yes(values.show_title_bar, true),
+    detail_lines: detailLines === Infinity ? 'all' : detailLines, show_time: showTime, split_times: yes(values.split_times, false), hide_title_bar: !yes(values.show_title_bar, true),
   };
 }

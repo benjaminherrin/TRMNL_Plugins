@@ -66,7 +66,7 @@ fixed. The other settings: title, alignment, vertical_alignment, show_title_bar.
     <div class="tx-body">{% if tx_source == "" %}<p>Add Markdown in the plugin's Text setting.</p>{% else %}{{ tx_source | markdown_to_html }}{% endif %}</div>
   </div>
 </div>
-{% if tx_bar != "no" %}<div class="title_bar"><span class="title">{{ tx_title }}</span></div>{% endif %}
+{% if tx_bar != "no" %}<div class="title_bar"><span class="title">{{ tx_title | escape }}</span></div>{% endif %}
 <script>(function () {
   var box = document.currentScript.previousElementSibling;
   while (box && !box.querySelector('.tx')) box = box.previousElementSibling;

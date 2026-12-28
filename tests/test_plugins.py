@@ -22,7 +22,7 @@ class PluginsTest(unittest.TestCase):
                 self.assertTrue((ROOT / name / "src" / f"{layout}.liquid").is_file(), f"{name}/{layout}")
             self.assertRegex(settings(name), r"(?m)^id: [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
             ids.add(settings(name).split("\nid: ", 1)[1].split("\n", 1)[0])
-            self.assertTrue((ROOT / "previews" / f"{name}.png").is_file(), name)
+            self.assertTrue((ROOT / "previews" / f"{name}.webp").is_file(), name)
         self.assertEqual(len(PLUGINS), len(ids))
 
     def test_every_setting_is_used_and_every_setting_used_exists(self):
@@ -63,11 +63,13 @@ class PluginsTest(unittest.TestCase):
         self.assertIn("strategy: polling", text)
         polling = text.split("polling_url: ", 1)[1].split("\npolling_headers:", 1)[0]
         polling = json.loads(polling) if polling.startswith('"') else polling.removeprefix("|-\n")
-        urls = [line.strip() for line in polling.splitlines() if line.strip()]
+        urls = [re.sub(r"{%.*?%}", "", line).strip() for line in polling.splitlines() if line.strip()]
         self.assertEqual(urls, ["https://api.tessie.com/{{ vin | strip | upcase }}/state",
-                                "https://api.tessie.com/{{ vin | strip | upcase }}/location",
                                 "https://api.tessie.com/{{ vin | strip | upcase }}/drives?limit=1&distance_format=mi",
-                                "https://api.tessie.com/battery_health?only_active=true"])
+                                "https://api.tessie.com/battery_health?only_active=true",
+                                "https://api.tessie.com/{{ vin | strip | upcase }}/location"])
+        location = polling.strip().splitlines()[-1]  # every layout has a view that shows it
+        self.assertTrue("show_location" in location and "layout_style" not in location, location)
         for live in ("use_cache=false", "wake", "command"):  # a refresh never wakes the car or tells it anything
             self.assertNotIn(live, " ".join(urls))
         self.assertIn("polling_headers: authorization=bearer {{ tessie_token | strip | url_encode }}", text)

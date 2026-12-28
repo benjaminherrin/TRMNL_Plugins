@@ -29,11 +29,11 @@ on the X a third column at the right, the main place's radar when there is radar
   <div class="wh{% if main.map.radar %} wh--radar{% endif %}">
     {% render 'now_box', main: main, deg: deg, pill: false %}
     <div class="wh-mid">
-      {% for alert in main.alerts limit: 1 %}<span class="sv-pill label label--small lg:label--base">{{ alert.text }}</span>{% endfor %}
+      {% for alert in main.alerts limit: 1 %}<span class="sv-pill label label--small lg:label--base">{{ alert.text | escape }}</span>{% endfor %}
       {% render 'hour_strip', main: main, deg: deg, step: 2 %}
     </div>
     <div class="wh-side">
-      {% if main.map.radar %}{% render 'radar', main: main %}{% else %}{% render 'day_list', main: main, deg: deg %}{% endif %}
+      {% if main.map.radar %}{% render 'radar', main: main, model: trmnl.device.model %}{% else %}{% render 'day_list', main: main, deg: deg %}{% endif %}
     </div>
   </div>
 </div>

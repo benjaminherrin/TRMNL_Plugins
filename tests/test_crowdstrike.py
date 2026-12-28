@@ -30,7 +30,12 @@ class CrowdStrikeTransformTest(unittest.TestCase):
                           ("studio", "Online", "7.20.1", "n", "On target", "2/3", "On", "2d ago", 0, False)],  # n: "7.20.1 (LTS)"
                          [tuple(host[key] for key in ("name", "status", "sensor", "channel", "sensor_state", "prevention",
                                                       "uninstall", "scan", "alerts", "attention")) for host in found["hosts"]])
-        self.assertIn("sort=last_updated|desc", unquote(next(a["url"] for a in asked if "/ods/queries/" in a["url"])))  # of many scans, the newest
+
+    def test_it_asks_only_for_what_the_screen_shows(self):
+        asked = [unquote(a["url"]).split("crowdstrike.com", 1)[1] for a in self.read(POLLED)[1]]
+        self.assertIn("/policy/entities/sensor-update/v2?ids=s1", asked)  # each policy in use once
+        self.assertIn("/policy/entities/prevention/v1?ids=p1", asked)
+        self.assertIn("/ods/queries/scan-hosts/v1?filter=host_id:['d3','d1']&sort=last_updated|desc&limit=40", asked)  # no scans on Linux
 
     def test_it_only_reads_with_the_polled_token_and_never_keeps_it(self):
         found, asked = self.read(POLLED)

@@ -4,7 +4,8 @@
 #   bash scripts/build_zips.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
-rm -rf dist && mkdir dist
+mkdir -p dist
+rm -f dist/*.zip
 for settings in $(git ls-files '*/src/settings.yml'); do
     plugin="${settings%%/*}"
     (cd "$plugin/src" && zip -q -X -r "../../dist/$plugin.zip" . -x '.*')

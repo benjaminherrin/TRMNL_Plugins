@@ -35,8 +35,10 @@ def main() -> None:
                 for file in sorted(f for f in (plugin / "src").rglob("*") if f.is_file() and not f.name.startswith(".")):
                     archive.write(file, file.relative_to(plugin / "src"))
             own = sample / "data.json"
-            data = tesla if plugin.name == "tessie" else json.loads(
-                (own if own.is_file() else plugin / "tests/samples/default/data.json").read_text())
+            if plugin.name == "tessie":
+                data = random_tesla.polled(tesla, json.loads((sample / "settings.json").read_text()))
+            else:
+                data = json.loads((own if own.is_file() else plugin / "tests/samples/default/data.json").read_text())
             (folder / "data.json").write_text(json.dumps(data))
             shutil.copy(sample / "settings.json", folder / "config.json")
             for extra in (plugin / "src" / "transform.js", plugin / "tests" / "fake_fetch.mjs"):

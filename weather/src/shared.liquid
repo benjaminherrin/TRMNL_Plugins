@@ -2,14 +2,20 @@
 Weather: up to 4 places. transform.js makes this data from Open-Meteo and the National Weather Service; for the webhook plugin
 weather-webhook/weatherkit_sender.py sends the same from Apple's WeatherKit. Variables: places, units (F or C), speed (the
 wind's unit), updated (the time), source (the title bar's credit), credit (the Frame's longer one), problem (why there are no
-places). Each place: name, temp, feels, cond (a word), icon, wind, humidity, uv, hi, lo, hours (the next 12) [{h, t: temperature, f:
-feels-like, p: chance of rain, a: its amount, 0.04" or 1.2 mm, i: icon}], days (7) [{d, hi, lo, p, i, c: a word}], alerts (2 at most) [{text,
-severity}] and map (radar, lines, lines_large: the addresses of the radar and of the same area's county and state lines; map:
-an Apple Maps picture under them, if any; time), empty where there is no radar. The first place is the one shown, or the one
-named in the webhook plugin's Place setting; the others are listed in the half vertical view.
+places). Each place: name, temp, feels, cond (a word), icon, wind, humidity, uv, hi, lo, hours (the next 12) [{h, f: feels-like, p:
+chance of rain, a: its amount, 0.04" or 1.2 mm, i: icon}], days (7) [{d, hi, lo, p, i}], alerts (2 at most, the most severe first) [{text}]
+and map (radar, lines: the addresses of the radar and of the same area's county and state lines, in the Frame's size; map: an
+Apple Maps picture under them, if any; time), empty where there is no radar. The first place is the one shown, or the one named
+in the webhook plugin's Place setting; the others are listed in the half vertical view, for which transform.js gives them a name,
+feels, cond, icon and alerts only.
 {%- endcomment -%}
 {%- assign has_data = false -%}
 {%- if places and places.size > 0 -%}{%- assign has_data = true -%}{%- endif -%}
+{%- comment -%} WeatherKit data from another sender may come without its credits, which Apple asks for. {%- endcomment -%}
+{%- if has_data -%}
+  {%- assign source = source | default: "Apple Weather" -%}
+  {%- assign credit = credit | default: "Apple Weather · weatherkit.apple.com/legal-attribution.html" -%}
+{%- endif -%}
 {%- assign main = places | first -%}
 {%- assign wx_pick = trmnl.plugin_settings.custom_fields_values.place | default: "" | strip | downcase -%}
 {%- if wx_pick != "" -%}
@@ -83,7 +89,6 @@ screen's grays, the county and state lines over it, a ring at the place, the rad
   .wr { display: none; }
   .screen--lg .wr { position: relative; display: block; min-height: 0; overflow: hidden; box-sizing: border-box;
     border: 3px solid #000; border-radius: 22px; background: #fff; }
-  .screen--frame .wr { display: none; }
   /* The OG (LaraPaper's og_png and ogv2 pages): smaller, with a thinner outline, ring and caption. */
   :is(.screen--og_png, .screen--ogv2) .wr { position: relative; display: block; min-height: 0; overflow: hidden; box-sizing: border-box;
     border: 2px solid #000; border-radius: 10px; background: #fff; }
@@ -99,9 +104,13 @@ screen's grays, the county and state lines over it, a ring at the place, the rad
   .wr-cap { position: absolute; left: 0; top: 0; padding: 4px 14px 6px; background: #fff; border-bottom-right-radius: 14px; white-space: nowrap; }
 </style>
 <div class="wr {{ classes }}">
-  {%- if main.map.map %}<img class="image-dither wr-apple" src="{{ main.map.map }}" alt="Map around {{ main.name }}">{% endif %}
-  <img class="image-dither" src="{{ main.map.radar }}" alt="Radar around {{ main.name }}">
-  <img class="wr-lines" src="{{ main.map.lines }}" alt="">
+  {%- if main.map.map %}<img class="image-dither wr-apple" loading="lazy" src="{{ main.map.map }}" alt="Map around {{ main.name | escape }}">{% endif %}
+  {%- comment -%} The OG shows the radar at most 440 px wide and loads a smaller file; the X and the Frame load the large one, so it is never
+  stretched. Lazy pictures in a hidden box are never fetched. {%- endcomment -%}
+  {%- assign large = "WIDTH=1920&HEIGHT=1056" -%}{%- assign small = "WIDTH=640&HEIGHT=352" -%}
+  {%- assign radar = main.map.radar -%}{%- if model contains "og_" -%}{%- assign radar = radar | replace: large, small -%}{%- endif -%}
+  <img class="image-dither" loading="lazy" src="{{ radar }}" alt="Radar around {{ main.name | escape }}">
+  <img class="wr-lines" loading="lazy" src="{{ main.map.lines | replace: large, small }}" alt="">
   <span class="wr-pin"></span>
   <span class="wr-cap label label--base">Radar · {{ main.map.time }}</span>
 </div>
@@ -151,7 +160,7 @@ the week, a row a day. other_places: up to 3 places other than the main one, a r
 {% template now_box %}
 <div class="sv-now{% if main.alerts.size > 0 %} sv-now--alert{% endif %}">
   <div class="sv-head">
-    <span class="title title--small lg:title--base">{{ main.name }}</span>
+    <span class="title title--small lg:title--base">{{ main.name | escape }}</span>
     <span class="label label--small lg:label--base value--tnums">H {{ main.hi }}{{ deg }} · L {{ main.lo }}{{ deg }}</span>
   </div>
   <div class="sv-main">
@@ -162,7 +171,7 @@ the week, a row a day. other_places: up to 3 places other than the main one, a r
       <span class="label label--small lg:label--base value--tnums">Feels like · {{ main.temp }}{{ deg }} actual</span>
     </div>
   </div>
-  {% unless pill == false %}{% for alert in main.alerts limit: 1 %}<span class="sv-pill label label--small lg:label--base">{{ alert.text }}</span>{% endfor %}{% endunless %}
+  {% unless pill == false %}{% for alert in main.alerts limit: 1 %}<span class="sv-pill label label--small lg:label--base">{{ alert.text | escape }}</span>{% endfor %}{% endunless %}
 </div>
 {% endtemplate %}
 
@@ -201,9 +210,9 @@ the week, a row a day. other_places: up to 3 places other than the main one, a r
   {%- assign shown = shown | plus: 1 -%}
   {%- assign alert = place.alerts | first -%}
   <div class="sv-day">
-    <span class="label label--small lg:label--base text--bold">{{ place.name }}</span>
+    <span class="label label--small lg:label--base text--bold">{{ place.name | escape }}</span>
     {% render 'icon', name: place.icon %}
-    <span class="{% if alert %}sv-pill label label--small{% else %}label label--small lg:label--base{% endif %}">{% if alert %}{{ alert.text }}{% else %}{{ place.cond }}{% endif %}</span>
+    <span class="{% if alert %}sv-pill label label--small{% else %}label label--small lg:label--base{% endif %}">{% if alert %}{{ alert.text | escape }}{% else %}{{ place.cond }}{% endif %}</span>
     <span class="label label--small lg:label--base text--bold value--tnums">{{ place.feels }}{{ deg }}</span>
   </div>
   {%- endfor -%}
@@ -220,7 +229,7 @@ LaraPaper's default (xxlarge) the text is already larger and those rules would o
 {%- comment -%} The full layout, shown by full.liquid and by the Frame's split views. {%- endcomment -%}
 {%- capture lp_full -%}
 {% if has_data == false %}
-  {{ no_data | replace: 'class="layout ', 'class="layout tf-standard ' }}
+  {{ no_data }}
 {% else %}
 {%- comment -%}
 TRMNL OG and X (screen--lg). Now, outlined: the main place's icon and feels-like temperature, beside them the actual
@@ -228,7 +237,7 @@ temperature, the condition and any alert as a black pill, then the day's high an
 it, at the top right as on the Frame, where there is one. The next 12 hours: the feels-like temperature as a line, labelled
 every other hour, over the chance of rain as bars with each rainy hour's amount. The next 7 days: each day's low to high as a
 bar on the week's own scale, and its chance of rain. Only Now and the radar are outlined; the rest is plain under a rule. The
-view fills its height, the next hours' chart taking what is left. The Frame hides this view and draws its own (full.liquid).
+view fills its height, the next hours' chart taking what is left. The Frame's full view is its own design (full.liquid).
 {%- endcomment -%}
 {%- assign hours = main.hours -%}
 {%- assign low = 999 -%}{%- assign high = -999 -%}
@@ -339,12 +348,12 @@ view fills its height, the next hours' chart taking what is left. The Frame hide
   .ws-pill { background: #f00; }
   {% endif %}
 </style>
-<div class="layout tf-standard ws-layout layout--col layout--top layout--stretch-x px--2 pt--1 lg:px--4 lg:pt--2">
+<div class="layout ws-layout layout--col layout--top layout--stretch-x px--2 pt--1 lg:px--4 lg:pt--2">
 <div class="ws-grid{% if main.map.radar %} ws-grid--radar{% endif %}">
   <div class="ws-top{% if main.map.radar %} ws-top--radar{% endif %}">
   <div class="ws-card ws-now">
     <div class="ws-head">
-      <span class="title title--small lg:title--base">{{ main.name }}</span>
+      <span class="title title--small lg:title--base">{{ main.name | escape }}</span>
       <span class="label label--small lg:label--base value--tnums">H {{ main.hi }}{{ deg }} · L {{ main.lo }}{{ deg }}</span>
     </div>
     <div class="ws-main">
@@ -357,7 +366,7 @@ view fills its height, the next hours' chart taking what is left. The Frame hide
         <span class="label label--small lg:label--base">Feels like</span>
         <span class="label label--small lg:label--base value--tnums">{{ main.temp }}{{ deg }} actual</span>
         <span class="title title--small lg:title--large" data-clamp="1">{{ main.cond }}</span>
-        {% for alert in main.alerts limit: 1 %}<span class="ws-pill label label--small lg:label--base">{{ alert.text }}</span>{% endfor %}
+        {% for alert in main.alerts limit: 1 %}<span class="ws-pill label label--small lg:label--base">{{ alert.text | escape }}</span>{% endfor %}
       </div>
       <div class="ws-stats value--tnums">
         {% if main.wind != nil %}<div><span class="label label--small lg:label--base">Wind</span><span class="label label--small lg:label--large text--bold">{{ main.wind }} {{ speed }}</span></div>{% endif %}
@@ -367,7 +376,7 @@ view fills its height, the next hours' chart taking what is left. The Frame hide
       </div>
     </div>
   </div>
-  {% render 'radar', main: main %}
+  {% render 'radar', main: main, model: trmnl.device.model %}
   </div>
   {% if count > 1 %}
   <div class="ws-card ws-hours">

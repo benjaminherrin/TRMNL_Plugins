@@ -1,5 +1,6 @@
-// Open-Meteo's forecast (IDX_0) and the National Weather Service's alerts (IDX_1 onwards, one answer a place) as the layouts
-// show them. weather-webhook/weatherkit_sender.py sends the same format, listed at the top of shared.liquid.
+// The weather as the layouts show it (listed at the top of shared.liquid), from the answers to the addresses in settings.yml:
+// Open-Meteo's forecast for the first place, its weather now for the others, and the National Weather Service's alerts.
+// weather-webhook/weatherkit_sender.py sends the same format.
 const RADAR = 'https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows';
 const LINES = 'https://tigerweb.geo.census.gov/arcgis/services/TIGERweb/tigerWMS_Current/MapServer/WMSServer';
 // NOAA's radar mosaic covers the contiguous United States: the places in these time zones.
@@ -35,48 +36,49 @@ function amount(value, metric) {
   return metric ? `${value.toFixed(1)} mm` : `${value.toFixed(2)}"`;
 }
 
-const mapAddress = (base, layers, box, scale, more) => `${base}?${new URLSearchParams({ SERVICE: 'WMS', VERSION: '1.3.0',
-  REQUEST: 'GetMap', LAYERS: layers, STYLES: '', CRS: 'EPSG:3857', BBOX: box, WIDTH: 640 * scale, HEIGHT: 352 * scale,
+const mapAddress = (base, layers, box, more) => `${base}?${new URLSearchParams({ SERVICE: 'WMS', VERSION: '1.3.0',
+  REQUEST: 'GetMap', LAYERS: layers, STYLES: '', CRS: 'EPSG:3857', BBOX: box, WIDTH: 1920, HEIGHT: 1056,
   FORMAT: 'image/png', TRANSPARENT: 'true', ...more })}`;
 
-// The radar around a place, and the county and state lines of the same area at two sizes (the Frame's is the large one). The
-// radar's address changes every 5 minutes, as the radar does, so a kept picture is not shown again.
+// The radar around a place, and the county and state lines of the same area. The radar's address changes every 5 minutes, as the
+// radar does, so a kept picture is not shown again.
 function radar(latitude, longitude, zone, now, offset) {
   if (!RADAR_ZONES.test(zone)) return {};
   const lat = latitude * Math.PI / 180, x = longitude * Math.PI / 180 * EARTH, y = Math.log(Math.tan(Math.PI / 4 + lat / 2)) * EARTH;
   const w = RADAR_KM * 1000 / Math.cos(lat), h = w * 352 / 640;
   const box = [x - w, y - h, x + w, y + h].map(Math.round).join(',');
   return {
-    radar: mapAddress(RADAR, 'conus_bref_qcd', box, 3, { updated: Math.floor(now / 300000) * 300 }),
-    lines: mapAddress(LINES, '11,13', box, 1), lines_large: mapAddress(LINES, '11,13', box, 3),
-    time: clock(new Date(+now + offset * 1000).toISOString()),
+    radar: mapAddress(RADAR, 'conus_bref_qcd', box, { updated: Math.floor(now / 300000) * 300 }),
+    lines: mapAddress(LINES, '11,13', box), time: clock(new Date(+now + offset * 1000).toISOString()),
   };
 }
 
 // The two most severe alerts, each name once.
 function alertsOf(answer) {
-  const rank = (alert) => SEVERITY[alert.severity] ?? 4;
-  const alerts = (answer?.features ?? []).map(({ properties }) => ({ text: String(properties.event ?? 'Weather alert').slice(0, 80),
-    severity: String(properties.severity ?? '').toLowerCase() })).sort((a, b) => rank(a) - rank(b));
-  return alerts.filter((alert, i) => alerts.findIndex((other) => other.text === alert.text) === i).slice(0, 2);
+  const rank = ({ severity }) => SEVERITY[String(severity ?? '').toLowerCase()] ?? 4;
+  const alerts = (answer?.features ?? []).map(({ properties }) => properties).sort((a, b) => rank(a) - rank(b));
+  const names = new Set(alerts.map(({ event }) => String(event ?? 'Weather alert').slice(0, 80)));
+  return [...names].slice(0, 2).map((text) => ({ text }));
 }
 
-function placeOf([name, latitude, longitude], forecast, alerts, metric, now) {
-  const { current, hourly, daily } = forecast;
+// What the list of other places shows of one.
+function summary([name], { current }, alerts) {
   const [cond, icon] = condition(current.weather_code, current.is_day);
-  const days = daily.time.map((date, i) => {
-    const [c, dayIcon] = condition(daily.weather_code[i]);
-    return { d: i ? new Date(`${date}T12:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }) : 'Today',
-      hi: whole(daily.temperature_2m_max[i]), lo: whole(daily.temperature_2m_min[i]), p: daily.precipitation_probability_max[i] ?? 0,
-      i: dayIcon, c };
-  });
+  return { name: name.slice(0, 24), feels: whole(current.apparent_temperature), cond, icon, alerts: alertsOf(alerts) };
+}
+
+function placeOf(place, forecast, alerts, metric, now) {
+  const { current, hourly, daily } = forecast, [, latitude, longitude] = place;
+  const days = daily.time.map((date, i) => ({
+    d: i ? new Date(`${date}T12:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }) : 'Today',
+    hi: whole(daily.temperature_2m_max[i]), lo: whole(daily.temperature_2m_min[i]), p: daily.precipitation_probability_max[i] ?? 0,
+    i: condition(daily.weather_code[i])[1] }));
   // Open-Meteo's rain is that of the hour before each time, so an hour's own is in the next one (hence 13 hours asked for).
-  const hours = hourly.time.slice(0, -1).map((time, i) => ({ h: hourLabel(time), t: whole(hourly.temperature_2m[i]),
+  const hours = hourly.time.slice(0, -1).map((time, i) => ({ h: hourLabel(time),
     f: whole(hourly.apparent_temperature[i]), p: hourly.precipitation_probability[i + 1] ?? 0,
     a: amount(hourly.precipitation[i + 1], metric), i: condition(hourly.weather_code[i + 1], hourly.is_day[i])[1] }));
-  return { name: name.slice(0, 24), temp: whole(current.temperature_2m), feels: whole(current.apparent_temperature), cond, icon,
-    wind: whole(current.wind_speed_10m), humidity: whole(current.relative_humidity_2m), uv: whole(current.uv_index),
-    hi: days[0].hi, lo: days[0].lo, hours, days, alerts: alertsOf(alerts),
+  return { ...summary(place, forecast, alerts), temp: whole(current.temperature_2m), wind: whole(current.wind_speed_10m),
+    humidity: whole(current.relative_humidity_2m), uv: whole(current.uv_index), hi: days[0].hi, lo: days[0].lo, hours, days,
     map: radar(latitude, longitude, forecast.timezone, now, forecast.utc_offset_seconds) };
 }
 
@@ -86,12 +88,16 @@ function run(input, now = new Date()) {
   // The same lines, in the same order, as polling_url in settings.yml; a name may have commas of its own.
   const places = String(place_list ?? '').split('\n').map((line) => line.split(',')).filter((parts) => parts.length > 2).slice(0, 4)
     .map((parts) => [parts.slice(0, -2).join(',').trim(), +parts.at(-2), +parts.at(-1)]);
-  const answer = input.IDX_0 ?? {}, forecasts = answer.data ?? [answer]; // a list only for more than one place
-  if (!places.length || forecasts.length !== places.length || !forecasts.every((forecast) => forecast.current)) {
+  // A single address's answer comes without IDX_0, and Open-Meteo's is a list (data) only for more than one place.
+  const [main, ...others] = places, forecast = input.IDX_0 ?? input, elsewhere = input.IDX_1?.data ?? [input.IDX_1];
+  if (!main || !forecast.current) {
     return { places: [], problem: places.length ? 'Open-Meteo did not answer, or a place in the plugin\'s settings is not written as name, latitude, longitude.'
       : 'Enter a place in the plugin\'s settings, as name, latitude, longitude.' };
   }
-  return { places: places.map((place, i) => placeOf(place, forecasts[i], input[`IDX_${i + 1}`], metric, now)),
-    units: metric ? 'C' : 'F', speed: metric ? 'km/h' : 'mph', updated: clock(forecasts[0].current.time),
+  let next = others.length ? 2 : 1;
+  const alerts = places.map(([, , east]) => (east < -64 || east > 144 ? input[`IDX_${next++}`] : undefined));
+  return { places: [placeOf(main, forecast, alerts[0], metric, now),
+    ...others.flatMap((place, i) => (elsewhere[i]?.current ? [summary(place, elsewhere[i], alerts[i + 1])] : []))],
+    units: metric ? 'C' : 'F', speed: metric ? 'km/h' : 'mph', updated: clock(forecast.current.time),
     source: 'Open-Meteo.com', credit: 'Weather data by Open-Meteo.com' };
 }

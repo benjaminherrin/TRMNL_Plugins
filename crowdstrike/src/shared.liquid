@@ -19,13 +19,18 @@ sign_in_failed. The full view is the plugin's own design; a half or a quadrant s
 </div>
 {% endtemplate %}
 
+{%- comment -%} A reading of a host: its name and value (figures: digits of one width). {%- endcomment -%}
+{% template row %}
+<div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">{{ name }}</span><span class="label label--base lg:label--xlarge{% if figures %} value--tnums{% endif %}">{{ value }}</span></div>
+{% endtemplate %}
+
 {%- comment -%} An open alert or a sensor problem: a black box over the middle of the screen, white on black so it reads from
 across the room. {%- endcomment -%}
 {% template alert_box %}
 {% if title != "" %}
 <div style="position: absolute; top: 12%; left: 8%; width: 84%; height: 70%; z-index: 100; box-sizing: border-box; padding: 3%; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4%;">
   <span class="title title--xlarge lg:title--xxlarge text--center" style="color: #fff;">! {{ title }}</span>
-  {% for line in lines %}<span class="label label--large lg:label--xlarge text--center" style="color: #fff;" data-clamp="2">{{ line }}</span>{% endfor %}
+  {% for line in lines %}<span class="label label--large lg:label--xlarge text--center" style="color: #fff;" data-clamp="2">{{ line | escape }}</span>{% endfor %}
   {% if more > 0 %}<span class="label label--base lg:label--large text--center" style="color: #fff;">+{{ more }} more in the Falcon console</span>{% endif %}
 </div>
 {% endif %}
@@ -112,17 +117,20 @@ there to a whole pixel, once now and once loaded. The same in Calendar, CrowdStr
     {% for host in hosts %}
     <div class="flex flex--col gap--xsmall w--full{% unless forloop.first %} border--v-20 pl--2 lg:pl--3{% endunless %}">
       <div class="flex flex--col w--full border--h-black">
-        <span class="title title--base lg:title--xlarge" data-clamp="1">{% if host.attention %}! {% endif %}{{ host.name }}</span>
-        <span class="label label--small lg:label--large label--gray 1bit:text--black hidden lg:block" data-clamp="1">{{ host.platform }} · {{ host.os }}</span>
+        <span class="title title--base lg:title--xlarge" data-clamp="1">{% if host.attention %}! {% endif %}{{ host.name | escape }}</span>
+        <span class="label label--small lg:label--large label--gray 1bit:text--black hidden lg:block" data-clamp="1">{{ host.platform | escape }} · {{ host.os | escape }}</span>
       </div>
       <span class="value value--small lg:value--large">{% if host.status != "Online" %}! {% endif %}{{ host.status }}</span>
-      <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Last seen</span><span class="label label--base lg:label--xlarge">{{ host.seen }}</span></div>
-      <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Sensor</span><span class="label label--base lg:label--xlarge value--tnums">{{ host.sensor }}{% if host.channel != "" %} {{ host.channel }}{% endif %}</span></div>
-      <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Version</span><span class="label label--base lg:label--xlarge">{% if host.sensor_state == "Update pending" %}! {% endif %}{{ host.sensor_state }}</span></div>
-      <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Prevention</span><span class="label label--base lg:label--xlarge value--tnums">{{ host.prevention }}</span></div>
-      <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Uninstall lock</span><span class="label label--base lg:label--xlarge">{{ host.uninstall }}</span></div>
-      <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Alerts 30d</span><span class="label label--base lg:label--xlarge value--tnums">{{ host.alerts }}{% if host.open > 0 %} · {{ host.open }} open{% endif %}</span></div>
-      {% if host.scan != "" %}<div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Last scan</span><span class="label label--base lg:label--xlarge">{{ host.scan }}</span></div>{% endif %}
+      {%- capture sensor -%}{{ host.sensor }}{% if host.channel != "" %} {{ host.channel }}{% endif %}{%- endcapture -%}
+      {%- capture version -%}{% if host.sensor_state == "Update pending" %}! {% endif %}{{ host.sensor_state }}{%- endcapture -%}
+      {%- capture alerts -%}{{ host.alerts }}{% if host.open > 0 %} · {{ host.open }} open{% endif %}{%- endcapture -%}
+      {% render 'row', name: "Last seen", value: host.seen %}
+      {% render 'row', name: "Sensor", value: sensor, figures: true %}
+      {% render 'row', name: "Version", value: version %}
+      {% render 'row', name: "Prevention", value: host.prevention, figures: true %}
+      {% render 'row', name: "Uninstall lock", value: host.uninstall %}
+      {% render 'row', name: "Alerts 30d", value: alerts, figures: true %}
+      {% if host.scan != "" %}{% render 'row', name: "Last scan", value: host.scan %}{% endif %}
     </div>
     {% else %}
     <span class="label label--large lg:label--xlarge">No hosts to show</span>

@@ -1,5 +1,6 @@
 // Run inside the check container: opens each render in the container's Chromium and measures it. A render fails on leaked template
-// text, on text cut off by the view or by a box that hides overflow (an ellipsis is allowed), or with too little room under it.
+// text, on text cut off by the view or by a box that hides overflow (an ellipsis is allowed), with too little room under it, or
+// on a picture fetched but not shown.
 import puppeteer from '/var/www/html/node_modules/puppeteer/lib/puppeteer/puppeteer.js';
 import fs from 'node:fs';
 
@@ -29,23 +30,31 @@ function measure() {
     range.selectNodeContents(node);
     for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0) texts.push({ r, el, t: node.textContent.trim().slice(0, 30) });
   }
-  const cut = [];
+  const cut = [], bottoms = [];
   for (const { r, el, t } of texts) {
     // The nearest box that hides overflow; text past it shows only up to its edge, which an ellipsis marks.
-    let ellipsis = false, clip = null;
+    let ellipsis = false, clip = null, dropped = false;  // dropped: past the last line of a box that shows only so many
     for (let a = el; a && a !== view; a = a.parentElement) {
       const style = getComputedStyle(a);
       if (style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none') ellipsis = true;
-      if (style.overflowX !== 'visible' || style.overflowY !== 'visible') { clip = a.getBoundingClientRect(); break; }
+      if (style.overflowX !== 'visible' || style.overflowY !== 'visible') {
+        clip = a.getBoundingClientRect();
+        dropped = style.webkitLineClamp !== 'none' && r.top + r.height / 2 > clip.bottom;
+        break;
+      }
     }
+    if (dropped) continue;
+    bottoms.push(r.bottom);
     const box = clip ?? vb, where = clip ? 'cut' : 'outside the view';
     const past = r.bottom > Math.min(box.bottom, vb.bottom) + 2 || r.right > Math.min(box.right, vb.right) + 2 || r.left < vb.left - 2
       || r.top + r.height / 10 < vb.top - 2; // a font's line is empty above its letters
     const sideOnly = r.bottom <= Math.min(box.bottom, vb.bottom) + 2 && clip && clip.right <= vb.right + 2;
     if (past && !(ellipsis && sideOnly)) cut.push(`${where}: ${t}`);
   }
-  const low = Math.max(vb.top, ...texts.map(({ r }) => r.bottom).filter((bottom) => bottom <= floor + 2));
-  return { spare: Math.round((floor - low) / scale), leaked, cut: cut.slice(0, 3), cuts: cut.length };
+  const low = Math.max(vb.top, ...bottoms.filter((bottom) => bottom <= floor + 2));
+  // Browsers also fetch hidden pictures: a smaller screen's page must leave out what only the Frame shows.
+  const unseen = document.querySelector('.screen--frame') ? 0 : [...document.images].filter((img) => img.currentSrc && !img.offsetWidth).length;
+  return { spare: Math.round((floor - low) / scale), unseen, leaked, cut: cut.slice(0, 3), cuts: cut.length };
 }
 
 for (const item of index) {
@@ -65,10 +74,10 @@ await browser.close();
 // views of these plugins; the rest is only reported.
 const ALL_VIEWS = ['calendar', 'tessie', 'weather', 'weather-webhook'];
 const inScope = (r) => r.key.endsWith('__full') || r.key.includes('__frame__') || ALL_VIEWS.includes(r.key.split('__')[0]);
-const failed = (r) => inScope(r) && (r.error || r.leaked || r.cuts || r.spare < NEED);
+const failed = (r) => inScope(r) && (r.error || r.leaked || r.unseen || r.cuts || r.spare < NEED);
 fs.writeFileSync(`${out}/measure.json`, JSON.stringify(results, null, 1));
 for (const r of results.filter((x) => failed(x) || (!inScope(x) && (x.leaked || x.cuts)))) {
-  const why = r.error ? r.error : [r.leaked && 'template text shows', r.cuts && `${r.cuts} cut: ${r.cut.join('; ')}`,
+  const why = r.error ? r.error : [r.leaked && 'template text shows', r.unseen && `${r.unseen} pictures fetched but not shown`, r.cuts && `${r.cuts} cut: ${r.cut.join('; ')}`,
     r.spare < NEED && `${r.spare} px under the last row, ${NEED} needed`].filter(Boolean).join(' · ');
   console.log(`${failed(r) ? 'FAIL' : 'note (out of scope)'} ${r.key}: ${why}`);
 }

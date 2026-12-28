@@ -37,10 +37,10 @@ CARS = {
 NAMES = "Ember Comet Juniper Biscuit Nimbus Pepper Atlas Mochi Falcon Willow Domino Maple".split()
 
 
-def answers(fixtures: pathlib.Path) -> tuple[dict, str]:
-    """Tessie's answers as LaraPaper holds them (IDX_0 to IDX_3, in the polling URL's order), and the car's name."""
-    data = [json.loads((fixtures / f"{n}.json").read_text()) for n in ("state", "location", "drives", "battery_health")]
-    state, _, drives, health = data
+def answers(fixtures: pathlib.Path) -> tuple[list, str]:
+    """Tessie's four answers, in the polling URL's order, and the car's name."""
+    data = [json.loads((fixtures / f"{n}.json").read_text()) for n in ("state", "drives", "battery_health", "location")]
+    state, drives, health, _ = data
     asked = (os.environ.get("TESSIE_CAR", "") + "//").split("/")
     car = asked[0] or random.choice(list(CARS))
     if car not in CARS:
@@ -68,10 +68,17 @@ def answers(fixtures: pathlib.Path) -> tuple[dict, str]:
     ended = now - random.randint(1, 20) * 3600
     drives["results"][0].update(started_at=ended - 2200, ended_at=ended, starting_battery=min(battery + 9, 100), ending_battery=min(battery + 4, 100))
     health["results"][0].update(vin=vin, odometer=state["vehicle_state"]["odometer"])
-    return {f"IDX_{i}": d for i, d in enumerate(data)}, f"{car}/{paint}/{wheel}"
+    return data, f"{car}/{paint}/{wheel}"
+
+
+def polled(data: list, settings: dict) -> dict:
+    """The answers a plugin with these settings polls, as LaraPaper holds them (polling_url in tessie/src/settings.yml)."""
+    (state, drives, health, location), layout = data, settings.get("layout_style", "dashboard")
+    asked = [state, drives] + [health] * (layout in ("dashboard", "list")) + [location] * bool(settings.get("show_location", True))
+    return {f"IDX_{i}": answer for i, answer in enumerate(asked)}
 
 
 if __name__ == "__main__":
     readings, chosen = answers(pathlib.Path(__file__).resolve().parents[1] / "tessie" / "tests" / "fixtures")
     print(chosen)
-    print(json.dumps(readings["IDX_0"], indent=1))
+    print(json.dumps(readings[0], indent=1))

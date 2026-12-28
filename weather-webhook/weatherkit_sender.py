@@ -128,7 +128,7 @@ def place_data(place, answer, settings, now):
         start = parsed(hour["forecastStart"]).astimezone(zone)
         if start + timedelta(hours=1) <= now:
             continue
-        hours.append({"h": f"{start.hour % 12 or 12}{'a' if start.hour < 12 else 'p'}", "t": degrees(hour["temperature"], metric),
+        hours.append({"h": f"{start.hour % 12 or 12}{'a' if start.hour < 12 else 'p'}",
                       "f": degrees(hour["temperatureApparent"], metric), "p": percent(hour.get("precipitationChance")),
                       "a": amount(hour.get("precipitationAmount"), metric),
                       "i": condition(hour["conditionCode"], hour.get("daylight", True))[1]})
@@ -136,9 +136,9 @@ def place_data(place, answer, settings, now):
     for day in answer["forecastDaily"]["days"]:
         date = parsed(day["forecastStart"]).astimezone(zone).date()
         if date >= today:
-            word, icon = condition(day["conditionCode"])
             days.append({"d": "Today" if date == today else f"{date:%a}", "hi": degrees(day["temperatureMax"], metric),
-                         "lo": degrees(day["temperatureMin"], metric), "p": percent(day.get("precipitationChance")), "i": icon, "c": word})
+                         "lo": degrees(day["temperatureMin"], metric), "p": percent(day.get("precipitationChance")),
+                         "i": condition(day["conditionCode"])[1]})
     word, icon = condition(current["conditionCode"], current.get("daylight", True))
     return {"name": place["name"][:24], "temp": degrees(current["temperature"], metric),
             "feels": degrees(current["temperatureApparent"], metric), "cond": word, "icon": icon,
@@ -149,24 +149,22 @@ def place_data(place, answer, settings, now):
 
 def alerts_of(answer, now):
     """The two most severe alerts that have not ended, each name once."""
-    alerts = [{"text": alert.get("description", "Weather alert")[:80], "severity": alert.get("severity", "").lower()}
-              for alert in (answer.get("weatherAlerts") or {}).get("alerts", [])
+    alerts = [alert for alert in (answer.get("weatherAlerts") or {}).get("alerts", [])
               if "expireTime" not in alert or parsed(alert["expireTime"]) > now]
-    found = {}
-    for alert in sorted(alerts, key=lambda alert: SEVERITY.get(alert["severity"], 4)):
-        found.setdefault(alert["text"], alert)
-    return list(found.values())[:2]
+    alerts.sort(key=lambda alert: SEVERITY.get(alert.get("severity", "").lower(), 4))
+    names = dict.fromkeys(alert.get("description", "Weather alert")[:80] for alert in alerts)
+    return [{"text": name} for name in names][:2]
 
 
-def map_address(base, layers, box, scale, **more):
+def map_address(base, layers, box, **more):
     return base + "?" + urllib.parse.urlencode({
         "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap", "LAYERS": layers, "STYLES": "", "CRS": "EPSG:3857", "BBOX": box,
-        "WIDTH": 640 * scale, "HEIGHT": 352 * scale, "FORMAT": "image/png", "TRANSPARENT": "true", **more})
+        "WIDTH": 1920, "HEIGHT": 1056, "FORMAT": "image/png", "TRANSPARENT": "true", **more})
 
 
 def radar(place, settings, now):
-    """The addresses of the radar around a place, of the same area's county and state lines at two sizes and, with a Maps key, of
-    an Apple Maps picture under them. The radar's changes every 5 minutes, as the radar does, so a kept one is not shown again."""
+    """The addresses of the radar around a place, of the same area's county and state lines and, with a Maps key, of an Apple
+    Maps picture under them. The radar's changes every 5 minutes, as the radar does, so a kept one is not shown again."""
     if not RADAR_ZONES.fullmatch(place["timezone"]):
         return {}
     latitude = math.radians(place["latitude"])
@@ -174,8 +172,8 @@ def radar(place, settings, now):
     width = RADAR_KM * 1000 / math.cos(latitude)
     height = width * 352 / 640
     box = ",".join(f"{value:.0f}" for value in (x - width, y - height, x + width, y + height))
-    found = {"radar": map_address(RADAR, "conus_bref_qcd", box, 3, updated=int(now.timestamp()) // 300 * 300),
-             "lines": map_address(LINES, "11,13", box, 1), "lines_large": map_address(LINES, "11,13", box, 3),
+    found = {"radar": map_address(RADAR, "conus_bref_qcd", box, updated=int(now.timestamp()) // 300 * 300),
+             "lines": map_address(LINES, "11,13", box),
              "time": clock(now.astimezone(ZoneInfo(place["timezone"])))}
     if settings.get("maps_key_id"):
         north, south = (2 * math.atan(math.exp(side / EARTH)) - math.pi / 2 for side in (y + height, y - height))

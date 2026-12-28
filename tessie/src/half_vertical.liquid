@@ -2,6 +2,7 @@
 {% if has_car == false %}
   {{ no_data }}
 {% else %}
+{%- assign row_size = "label--base lg:label--large" -%}
 {% case style %}
 {% when "battery" %}
 <div class="layout layout--col layout--center-y layout--stretch-x">
@@ -16,16 +17,16 @@
 {% when "list" %}
 <div class="layout layout--col layout--top layout--stretch-x">
 <div class="flex flex--col flex--stretch-x gap--small w--full lg:h--full lg:flex--evenly">
-  {% render 'row', name: "BATTERY", value: battery_text, size: "label--base lg:label--large" %}
-  {% render 'row', name: "RANGE", value: range_text, size: "label--base lg:label--large" %}
-  {% render 'row', name: "LIMIT", value: limit_text, size: "label--base lg:label--large" %}
-  {% render 'row', name: "CHARGING", value: charge_status, size: "label--base lg:label--large" %}
-  {% render 'row', name: "LOCKS", value: lock_text, alert: unlocked, size: "label--base lg:label--large" %}
-  {% render 'row', name: "SENTRY", value: sentry_text, size: "label--base lg:label--large" %}
-  {% render 'row', name: "OPEN", value: open_short, alert: anything_open, size: "label--base lg:label--large" %}
-  {% render 'row', name: "TEMPERATURE", value: temps, size: "label--base lg:label--large" %}
-  {% if show_location %}{% render 'row', name: "LOCATION", value: place_text, size: "label--base lg:label--large" %}{% endif %}
-  {% render 'row', name: "LAST DRIVE", value: drive_text, size: "label--base lg:label--large" %}
+  {% render 'row', name: "BATTERY", value: battery_text, size: row_size %}
+  {% render 'row', name: "RANGE", value: range_text, size: row_size %}
+  {% render 'row', name: "LIMIT", value: limit_text, size: row_size %}
+  {% render 'row', name: "CHARGING", value: charge_status, size: row_size %}
+  {% render 'row', name: "LOCKS", value: lock_text, alert: unlocked, size: row_size %}
+  {% render 'row', name: "SENTRY", value: sentry_text, size: row_size %}
+  {% render 'row', name: "OPEN", value: open_short, alert: anything_open, size: row_size %}
+  {% render 'row', name: "TEMPERATURE", value: temps, size: row_size %}
+  {% if show_location %}{% render 'row', name: "LOCATION", value: place_text, size: row_size %}{% endif %}
+  {% render 'row', name: "LAST DRIVE", value: drive_text, size: row_size %}
 </div>
 </div>
 {% when "trip" %}
@@ -42,20 +43,20 @@
     <span class="label label--small text--bold label--gray 1bit:text--black">LAST DRIVE</span>
     {% if has_drive %}
     <span class="value value--small lg:value--base value--tnums">{{ drive_distance }} {{ dist_unit }}</span>
-    {% if show_location and drive_to != "" %}{% render 'row', name: "TO", value: drive_to, size: "label--base lg:label--large" %}{% endif %}
-    {% render 'row', name: "TIME", value: drive_duration, size: "label--base lg:label--large" %}
-    {% render 'row', name: "ENERGY", value: energy_text, size: "label--base lg:label--large" %}
-    {% render 'row', name: "ENDED", value: drive_ago, size: "label--base lg:label--large" %}
+    {% if show_location and drive_to != "" %}{% render 'row', name: "TO", value: drive_to, size: row_size %}{% endif %}
+    {% render 'row', name: "TIME", value: drive_duration, size: row_size %}
+    {% render 'row', name: "ENERGY", value: energy_text, size: row_size %}
+    {% render 'row', name: "ENDED", value: drive_ago, size: row_size %}
     {% else %}
     <span class="value value--small">None yet</span>
     {% endif %}
   </div>
   <div class="flex flex--col flex--stretch-x gap--xsmall">
   {% render 'battery_bar', size: "progress-bar--small", range: range, dist_unit: dist_unit, limit: limit, battery: battery %}
-  {% render 'row', name: "CHARGING", value: charge_status, size: "label--base lg:label--large" %}
+  {% render 'row', name: "CHARGING", value: charge_status, size: row_size %}
   {% if charging %}
-  {% render 'row', name: "POWER", value: charge_power_text, size: "label--base lg:label--large" %}
-  {% if charge_eta_text %}{% render 'row', name: charge_eta_name, value: charge_eta_text, size: "label--base lg:label--large" %}{% endif %}
+  {% render 'row', name: "POWER", value: charge_power_text, size: row_size %}
+  {% if charge_eta_text %}{% render 'row', name: charge_eta_name, value: charge_eta_text, size: row_size %}{% endif %}
   {% endif %}
   </div>
 </div>

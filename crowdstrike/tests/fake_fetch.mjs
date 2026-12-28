@@ -1,10 +1,10 @@
 // Made-up answers from the Falcon API, so that the transform can run without an account (scripts/check_layouts.sh).
 const now = Date.now(), iso = (s) => new Date(now - s * 1000).toISOString();
 const answers = {
-  '/policy/combined/prevention/v1': { resources: [
+  '/policy/entities/prevention/v1': { resources: [
     { id: 'p1', name: 'Workstations', platform_name: 'Mac', prevention_settings: [{ settings: [{ value: { enabled: true } }, { value: { detection: 'MODERATE' } }, { value: { enabled: false } }] }] },
     { id: 'p2', name: 'platform_default', platform_name: 'Windows', prevention_settings: [{ settings: [{ value: { enabled: true } }] }] }] },
-  '/policy/combined/sensor-update/v2': { resources: [{ id: 's1', settings: { sensor_version: '7.20.1' } }] },
+  '/policy/entities/sensor-update/v2': { resources: [{ id: 's1', settings: { sensor_version: '7.20.1' } }] },
   '/policy/combined/sensor-update-builds/v1': { resources: [
     { build: '3', platform: 'Mac', sensor_version: '7.20.1' }, { build: '1|n|tagged|5', platform: 'Mac', sensor_version: '7.20.1 (LTS)' },
     { build: '2|n-1|tagged|6', platform: 'Linux', sensor_version: '7.20.1' }, { build: '4|n-2|tagged|7', platform: 'Mac', sensor_version: '7.19.4' }] },

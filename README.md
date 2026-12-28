@@ -31,9 +31,9 @@ physical size, with made-up data. Select one for the plugin's page; the [wiki](h
 
 | | |
 |---|---|
-| [![Calendar](previews/calendar.png)](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Calendar) | [![Text](previews/text.png)](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Text) |
-| [![Tessie](previews/tessie.png)](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Tessie) | [![CrowdStrike](previews/crowdstrike.png)](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/CrowdStrike) |
-| [![Weather](previews/weather.png)](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Weather) | |
+| [![Calendar](previews/calendar.webp)](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Calendar) | [![Text](previews/text.webp)](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Text) |
+| [![Tessie](previews/tessie.webp)](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Tessie) | [![CrowdStrike](previews/crowdstrike.webp)](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/CrowdStrike) |
+| [![Weather](previews/weather.webp)](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Weather) | |
 
 LaraPaper draws a plugin in landscape and turns the image for a portrait screen, so the portrait pictures show what the
 layouts support rather than what LaraPaper shows today. The car is Tesla's own picture of it, loaded from Tesla; the radar
@@ -61,10 +61,7 @@ must be on (`TRANSFORM_PROVIDER=local`).
   Iowa Environmental Mesonet's archive, with the Census Bureau's state lines).
 - `tests/`: checks of the plugins' data steps and settings, and that the parts every plugin carries stay the same
   (`python3 -m unittest discover -s tests`; Node.js for the transforms).
-- `scripts/build_zips.sh`: builds `dist/<plugin>.zip` for each plugin, as attached to the releases.
-- `scripts/check_layouts.sh`: renders every plugin in LaraPaper's own image (Podman), checks that everything fits, and
-  draws the previews. The Tesla is a random model, color and wheels each time; it prints which, and `TESSIE_CAR` repeats one.
-- `scripts/build_previews.sh`: runs that and replaces the pictures in `previews/`.
-- `scripts/random_tesla.py`: picks the random Tesla and its made-up readings for the Tessie preview.
+- `scripts/`: `build_zips.sh` builds `dist/<plugin>.zip` for each plugin, as attached to the releases; `check_layouts.sh` renders
+  every plugin in LaraPaper's own image and checks that everything fits; `build_previews.sh` draws `previews/` again.
 
 How the previews are made and what each script does: [Previews and scripts](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Previews-and-scripts).

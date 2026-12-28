@@ -2,6 +2,5 @@
  "now": "2026-12-22T11:20:00-05:00",
  "ics_urls": "https://calendar.example.invalid/1.ics\nhttps://calendar.example.invalid/2.ics",
  "calendar_names": "Work\nOn call",
- "title": "Work",
- "detail_lines": "1"
+ "title": "Work"
 }

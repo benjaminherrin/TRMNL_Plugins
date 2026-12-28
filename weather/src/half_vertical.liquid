@@ -35,7 +35,7 @@ OG keeps four days, two with other places.
   <div class="wv{% if main.map.radar %} wv--radar{% endif %}{% if places.size > 1 %} wv--others{% endif %}">
     <div class="wv-top">
       {% render 'now_box', main: main, deg: deg %}
-      {% render 'radar', main: main, classes: "wv-radar" %}
+      {% render 'radar', main: main, model: trmnl.device.model, classes: "wv-radar" %}
     </div>
     {% render 'hour_strip', main: main, deg: deg, step: 2 %}
     {% render 'other_places', places: places, main_name: main.name, deg: deg %}

@@ -1,15 +1,188 @@
-{{ lp_full }}
+{% if trmnl.device.model != 'frame' %}
+<style>.layout:has(+ .title_bar) { margin-bottom: 0 !important; }</style>  {%- comment -%} The layout leaves its own margin above the title bar. {%- endcomment -%}
+{{ lp_full }}{{ lp_full_title }}
+{% else %}
 {%- comment -%}
 The TRMNL Frame (31.5", 2560 by 1440, six colours), one design for every Layout choice, read from across a room: a wide band on
 top with Tesla's picture of the car (dithered by image-dither) and its name; below it the charge as a very large figure over a
 slim gauge with the charge limit, the lock state and what is open or charging, then columns under thin rules (a small label, a
-bold value, a light note). Red only for what needs attention. Only on the Frame (.screen--frame), which hides the layouts above
-and the title bar.
+bold value, a light note). Red only for what needs attention. No title bar.
 {%- endcomment -%}
+{%- comment -%} The slim gauge's fill and colour, and the charge limit's place on it. {%- endcomment -%}
+{%- assign battery_clamped = battery | at_least: 0 | at_most: 100 -%}
+{%- assign gauge_fill = battery_clamped | times: 588 | divided_by: 100 -%}
+{%- assign gauge_limit = limit | at_least: 0 | at_most: 100 | times: 588 | divided_by: 100 | plus: 3 -%}
+{%- if battery_clamped < 20 -%}{%- assign battery_tone = "tf-bad" -%}{%- elsif battery_clamped < 50 -%}{%- assign battery_tone = "tf-warn" -%}{%- else -%}{%- assign battery_tone = "tf-good" -%}{%- endif -%}
+
+{%- comment -%}
+The Frame's car picture: Tesla's own render of this car, from the image address Tesla's configurator uses. Tesla does not
+document it: every pair of codes below was requested and drawn (2026-12), and a pair it does not know is refused.
+1. The body: car_type, and for the Model 3, Y, S and X which generation, from the wheels, the paint or the model year
+   (the VIN's tenth character; the car types say nothing for the 3 and Y). An unknown car type shows no picture.
+2. The paint: exterior_color as a list of codes, the closest first; the first one Tesla draws on that body is used.
+3. The wheels: wheel_type, else the body's standard ones. Newer bodies are drawn only with a matching trim and interior.
+4. tp_scale, tp_x and tp_y: how large the car is in Tesla's picture and where its middle is, which differs by body, so
+   that every car is drawn at the same size and place.
+{%- endcomment -%}
+{%- assign tp_type = car.vehicle_config.car_type | default: "" | downcase -%}
+{%- assign tp_color = car.vehicle_config.exterior_color | default: "" | downcase -%}
+{%- assign tp_wheel = car.vehicle_config.wheel_type | default: "" | downcase -%}
+{%- assign tp_year = car.vin | default: "" | slice: 9, 1 | upcase -%}
+{%- assign tp_2024 = false -%}{%- assign tp_2026 = false -%}
+{%- if tp_year != "" -%}
+  {%- if "RSTVWXY123456789" contains tp_year -%}{%- assign tp_2024 = true -%}{%- endif -%}
+  {%- if "TVWXY123456789" contains tp_year -%}{%- assign tp_2026 = true -%}{%- endif -%}
+{%- endif -%}
+{%- assign tp_new_paint = false -%}
+{%- case tp_color -%}{%- when "diamondblack", "blackdiamond", "glacierblue", "marineblue", "frostblue", "coastalblue", "garnetred", "silkroadsilver" -%}{%- assign tp_new_paint = true -%}{%- endcase -%}
+{%- assign tp_body = "" -%}
+{%- case tp_type -%}
+  {%- when "model3" -%}
+    {%- assign tp_body = "3" -%}
+    {%- if tp_2024 or tp_new_paint or tp_color == "stealthgrey" or tp_color == "ultrared" or tp_color == "quicksilver" -%}{%- assign tp_body = "3-2024" -%}{%- endif -%}
+    {%- if tp_wheel contains "photon" or tp_wheel contains "glider" or tp_wheel contains "helix" or tp_wheel contains "nova" or tp_wheel contains "warp" or tp_wheel contains "prismata" -%}{%- assign tp_body = "3-2024" -%}{%- endif -%}
+  {%- when "modely" -%}
+    {%- assign tp_body = "y" -%}
+    {%- assign tp_old_wheel = false -%}
+    {%- if tp_wheel contains "gemini" or tp_wheel contains "apollo" or tp_wheel contains "induction" or tp_wheel contains "uberturbine" -%}{%- assign tp_old_wheel = true -%}{%- endif -%}
+    {%- if tp_2026 or tp_new_paint -%}{%- assign tp_body = "y-2025" -%}{%- endif -%}
+    {%- if tp_year == "S" and tp_old_wheel == false -%}{%- assign tp_body = "y-2025" -%}{%- endif -%}
+    {%- if tp_wheel contains "crossflow" or tp_wheel contains "helix" or tp_wheel contains "aperture" or tp_wheel contains "photon" or tp_wheel contains "arachnid" or tp_wheel contains "machina" -%}{%- assign tp_body = "y-2025" -%}{%- endif -%}
+  {%- when "models" -%}{%- assign tp_body = "s" -%}
+  {%- when "models2" -%}{%- assign tp_body = "s-2016" -%}
+  {%- when "lychee" -%}{%- assign tp_body = "s-2021" -%}{%- if tp_2026 or tp_new_paint -%}{%- assign tp_body = "s-2025" -%}{%- endif -%}
+  {%- when "modelx" -%}{%- assign tp_body = "x" -%}
+  {%- when "tamarind" -%}{%- assign tp_body = "x-2021" -%}{%- if tp_2026 or tp_new_paint -%}{%- assign tp_body = "x-2025" -%}{%- endif -%}
+  {%- when "cybertruck" -%}{%- assign tp_body = "cybertruck" -%}
+{%- endcase -%}
+{%- case tp_color -%}
+  {%- when "white", "solidwhite" -%}{%- assign tp_near = "PBCW" -%}
+  {%- when "solidblack", "black" -%}{%- assign tp_near = "PBSB,PX02" -%}
+  {%- when "metallicblack", "obsidianblack" -%}{%- assign tp_near = "PMBL,PBSB,PX02" -%}
+  {%- when "diamondblack", "blackdiamond" -%}{%- assign tp_near = "PX02,PMBL,PBSB" -%}
+  {%- when "midnightsilver", "midnightsilvermetallic", "steelgrey" -%}{%- assign tp_near = "PMNG,PN01" -%}
+  {%- when "grey", "dolphingrey" -%}{%- assign tp_near = "PMTG,PMNG,PN01" -%}
+  {%- when "stealthgrey", "stealthgray" -%}{%- assign tp_near = "PN01,PMNG" -%}
+  {%- when "silver", "silvermetallic" -%}{%- assign tp_near = "PMSS,PN02,PN00" -%}
+  {%- when "quicksilver", "silkroadsilver" -%}{%- assign tp_near = "PN00,PN02,PMSS" -%}
+  {%- when "lunarsilver" -%}{%- assign tp_near = "PN02,PN00,PMSS" -%}
+  {%- when "deepblue", "deepbluemetallic" -%}{%- assign tp_near = "PPSB,PB02,PB00" -%}
+  {%- when "blue", "metallicblue", "signatureblue" -%}{%- assign tp_near = "PMMB,PPSB,PB02,PB00" -%}
+  {%- when "marineblue" -%}{%- assign tp_near = "PB02,PPSB,PB00" -%}
+  {%- when "glacierblue", "coastalblue" -%}{%- assign tp_near = "PB01,PB00,PPSB" -%}
+  {%- when "frostblue" -%}{%- assign tp_near = "PB00,PB01,PPSB" -%}
+  {%- when "redmulticoat", "red" -%}{%- assign tp_near = "PPMR,PR01" -%}
+  {%- when "sigred", "signaturered" -%}{%- assign tp_near = "PPSR,PPMR,PR01" -%}
+  {%- when "ultrared" -%}{%- assign tp_near = "PR01,PPMR" -%}
+  {%- when "midnightcherryred", "garnetred" -%}{%- assign tp_near = "PR00,PR01,PPMR" -%}
+  {%- when "titaniumcopper", "titanium" -%}{%- assign tp_near = "PPTI,PMSS" -%}
+  {%- when "brown", "metallicbrown" -%}{%- assign tp_near = "PMAB,PPTI,PMNG" -%}
+  {%- when "green", "metallicgreen" -%}{%- assign tp_near = "PMSG,PMNG,PN01" -%}
+  {%- else -%}{%- assign tp_near = "PPSW" -%}
+{%- endcase -%}
+{%- assign tp_model = "" -%}{%- assign tp_trim = "" -%}{%- assign tp_inside = "" -%}
+{%- case tp_body -%}
+  {%- when "3" -%}
+    {%- assign tp_model = "m3" -%}{%- assign tp_paints = "PPSW PBSB PMNG PPSB PPMR PMBL PMSS" -%}
+    {%- assign tp_scale = 1.048 -%}{%- assign tp_x = 48.9 -%}{%- assign tp_y = 49.1 -%}
+    {%- if tp_wheel contains "uberturbine" or tp_wheel contains "zerog20" -%}{%- assign tp_rim = "W33D" -%}
+    {%- elsif tp_wheel contains "20dark" -%}{%- assign tp_rim = "W32D" -%}
+    {%- elsif tp_wheel contains "20" -%}{%- assign tp_rim = "W32P" -%}
+    {%- elsif tp_wheel contains "stilettorefresh" -%}{%- assign tp_rim = "W41B" -%}
+    {%- elsif tp_wheel contains "19" -%}{%- assign tp_rim = "W39B" -%}
+    {%- elsif tp_wheel contains "pinwheelrefresh" -%}{%- assign tp_rim = "W40B" -%}
+    {%- else -%}{%- assign tp_rim = "W38B" -%}{%- endif -%}
+  {%- when "3-2024" -%}
+    {%- assign tp_model = "m3" -%}{%- assign tp_paints = "PPSW PBSB PN01 PPSB PR01 PN00 PX02 PB02" -%}
+    {%- assign tp_scale = 1.397 -%}{%- assign tp_x = 50.1 -%}{%- assign tp_y = 48.7 -%}
+    {%- assign tp_trim = "MT369" -%}{%- assign tp_inside = "IPB2" -%}
+    {%- if tp_wheel contains "20" -%}{%- assign tp_rim = "W30A" -%}{%- assign tp_trim = "MT371" -%}{%- assign tp_inside = "IPB4" -%}
+    {%- elsif tp_wheel contains "19" -%}{%- assign tp_rim = "W39G" -%}
+    {%- elsif tp_wheel contains "prismata" -%}{%- assign tp_rim = "W38C" -%}{%- assign tp_trim = "MT367" -%}{%- assign tp_inside = "IBB4" -%}
+    {%- else -%}{%- assign tp_rim = "W38A" -%}{%- endif -%}
+  {%- when "y" -%}
+    {%- assign tp_model = "my" -%}{%- assign tp_paints = "PPSW PBSB PMNG PPSB PPMR PN00 PN01 PR00 PR01" -%}
+    {%- assign tp_scale = 1.362 -%}{%- assign tp_x = 50 -%}{%- assign tp_y = 46.9 -%}
+    {%- assign tp_trim = "MTY09" -%}{%- assign tp_inside = "INPB0" -%}
+    {%- if tp_wheel contains "21" -%}{%- assign tp_rim = "WY21P" -%}{%- assign tp_trim = "MTY12" -%}
+    {%- elsif tp_wheel contains "20" -%}{%- assign tp_rim = "WY20P" -%}
+    {%- elsif tp_wheel contains "metallicshadow" -%}{%- assign tp_rim = "WY19C" -%}
+    {%- else -%}{%- assign tp_rim = "WY19B" -%}{%- endif -%}
+  {%- when "y-2025" -%}
+    {%- assign tp_model = "my" -%}{%- assign tp_paints = "PPSW PBSB PX02 PN01 PN00 PR01 PB01 PB02 PPSB" -%}
+    {%- assign tp_scale = 1.312 -%}{%- assign tp_x = 50.5 -%}{%- assign tp_y = 46.2 -%}
+    {%- assign tp_trim = "MTY60" -%}{%- assign tp_inside = "IPB12" -%}
+    {%- if tp_wheel contains "21" -%}{%- assign tp_rim = "WY21A" -%}{%- assign tp_trim = "MTY70" -%}{%- assign tp_inside = "IPB14" -%}
+    {%- elsif tp_wheel contains "20dark" -%}{%- assign tp_rim = "WY20B" -%}
+    {%- elsif tp_wheel contains "20" -%}{%- assign tp_rim = "WY20A" -%}
+    {%- elsif tp_wheel contains "18" and tp_color != "marineblue" -%}{%- assign tp_rim = "WY18P" -%}{%- assign tp_trim = "MTY61" -%}{%- assign tp_inside = "IBB3" -%}
+    {%- else -%}{%- assign tp_rim = "WY19P" -%}{%- endif -%}
+  {%- when "s", "s-2016" -%}
+    {%- assign tp_model = "ms" -%}{%- assign tp_paints = "PPSW PBCW PBSB PMBL PMNG PMSS PMTG PPTI PMAB PMSG PPSB PMMB PPMR PPSR" -%}
+    {%- assign tp_scale = 1.014 -%}{%- assign tp_x = 49.7 -%}{%- assign tp_y = 42.5 -%}
+    {%- if tp_wheel contains "aeroturbine" or tp_wheel contains "slipstream" -%}{%- assign tp_rim = "WTAS" -%}
+    {%- elsif tp_wheel contains "aero19" -%}{%- assign tp_rim = "WTAE" -%}
+    {%- elsif tp_wheel contains "19dark" -%}{%- assign tp_rim = "WTGP" -%}
+    {%- elsif tp_wheel contains "turbine19" or tp_wheel contains "cyclone19" -%}{%- assign tp_rim = "WTTB" -%}
+    {%- elsif tp_wheel contains "gray" or tp_wheel contains "grey" or tp_wheel contains "charcoal" or tp_wheel contains "21carbon" or tp_wheel contains "21black" -%}{%- assign tp_rim = "WTSG" -%}
+    {%- elsif tp_wheel contains "21" -%}{%- assign tp_rim = "WT21" -%}
+    {%- else -%}{%- assign tp_rim = "WT19" -%}{%- endif -%}
+    {%- if tp_body == "s-2016" -%}
+      {%- assign tp_trim = "MI01" -%}{%- assign tp_paints = "PPSW PBCW PBSB PMBL PMNG PMSS PPTI PPSB PPMR" -%}
+      {%- assign tp_y = 43.2 -%}
+      {%- if tp_wheel contains "arachnid" and tp_rim == "WTSG" -%}{%- assign tp_rim = "WTAB" -%}
+      {%- elsif tp_wheel contains "twinturbine21carbon" -%}{%- assign tp_rim = "WTTC" -%}
+      {%- elsif tp_rim == "WTAE" -%}{%- assign tp_rim = "WTAS" -%}
+      {%- elsif tp_rim == "WTGP" or tp_wheel contains "19carbon" or tp_wheel contains "19black" -%}{%- assign tp_rim = "WTDS" -%}{%- endif -%}
+    {%- endif -%}
+  {%- when "s-2021" -%}
+    {%- assign tp_model = "ms" -%}{%- assign tp_paints = "PPSW PBSB PMNG PPSB PPMR PN01 PR01 PN02" -%}
+    {%- assign tp_scale = 1.331 -%}{%- assign tp_x = 50.2 -%}{%- assign tp_y = 49.6 -%}
+    {%- assign tp_trim = "MTS13" -%}{%- assign tp_inside = "IBE00" -%}
+    {%- if tp_wheel contains "21" -%}{%- assign tp_rim = "WS11" -%}{%- else -%}{%- assign tp_rim = "WS90" -%}{%- endif -%}
+  {%- when "s-2025" -%}
+    {%- assign tp_model = "ms" -%}{%- assign tp_paints = "PPSW PN01 PX02 PB00 PR01 PN02" -%}
+    {%- assign tp_scale = 1.312 -%}{%- assign tp_x = 50 -%}{%- assign tp_y = 49.6 -%}
+    {%- assign tp_trim = "MTS22" -%}{%- assign tp_inside = "IBE01" -%}
+    {%- if tp_wheel contains "21" -%}{%- assign tp_rim = "WS13" -%}{%- else -%}{%- assign tp_rim = "WS93" -%}{%- endif -%}
+  {%- when "x" -%}
+    {%- assign tp_model = "mx" -%}{%- assign tp_paints = "PPSW PBCW PBSB PMBL PMNG PMSS PPTI PPSB PPMR PPSR" -%}
+    {%- assign tp_scale = 1.647 -%}{%- assign tp_x = 49.3 -%}{%- assign tp_y = 44 -%}
+    {%- if tp_wheel contains "22dark" or tp_wheel contains "22black" or tp_wheel contains "onyx" -%}{%- assign tp_rim = "WTUT" -%}
+    {%- elsif tp_wheel contains "22" -%}{%- assign tp_rim = "WT22" -%}
+    {%- elsif tp_wheel contains "20carbon" or tp_wheel contains "20dark" -%}{%- assign tp_rim = "WTSC" -%}
+    {%- elsif tp_wheel contains "helix" -%}{%- assign tp_rim = "WTHX" -%}
+    {%- else -%}{%- assign tp_rim = "WT20" -%}{%- endif -%}
+  {%- when "x-2021" -%}
+    {%- assign tp_model = "mx" -%}{%- assign tp_paints = "PPSW PBSB PMNG PPSB PPMR PN01 PR01 PN02" -%}
+    {%- assign tp_scale = 1.295 -%}{%- assign tp_x = 50.1 -%}{%- assign tp_y = 45.6 -%}
+    {%- assign tp_trim = "MTX17" -%}{%- assign tp_inside = "IBE00" -%}
+    {%- if tp_wheel contains "22" -%}{%- assign tp_rim = "WX20" -%}{%- else -%}{%- assign tp_rim = "WX00" -%}{%- endif -%}
+  {%- when "x-2025" -%}
+    {%- assign tp_model = "mx" -%}{%- assign tp_paints = "PPSW PN01 PX02 PB00 PR01 PN02" -%}
+    {%- assign tp_scale = 1.307 -%}{%- assign tp_x = 50.4 -%}{%- assign tp_y = 45.4 -%}
+    {%- assign tp_trim = "MTX22" -%}{%- assign tp_inside = "IBE01" -%}
+    {%- if tp_wheel contains "22" -%}{%- assign tp_rim = "WX22" -%}{%- else -%}{%- assign tp_rim = "WX02" -%}{%- endif -%}
+  {%- when "cybertruck" -%}
+    {%- comment -%} Always bare steel, whatever the color says. {%- endcomment -%}
+    {%- assign tp_model = "ct" -%}{%- assign tp_paints = "PDD" -%}{%- assign tp_near = "PDD" -%}
+    {%- assign tp_scale = 1.0 -%}{%- assign tp_x = 50.6 -%}{%- assign tp_y = 50.5 -%}
+    {%- assign tp_trim = "MTC03" -%}{%- assign tp_inside = "IG01" -%}
+    {%- if tp_wheel contains "ctbase" -%}{%- assign tp_rim = "WH0A" -%}{%- else -%}{%- assign tp_rim = "WH0B" -%}{%- endif -%}
+{%- endcase -%}
+{%- assign tesla_render = "" -%}
+{%- if tp_model != "" -%}
+  {%- assign tp_paint = "" -%}
+  {%- assign tp_codes = tp_near | append: ",PPSW" | split: "," -%}
+  {%- for code in tp_codes -%}{%- if tp_paint == "" and tp_paints contains code -%}{%- assign tp_paint = code -%}{%- endif -%}{%- endfor -%}
+  {%- comment -%} The 2021 Model X in Red Multi-Coat is drawn with an earlier trim only. {%- endcomment -%}
+  {%- if tp_body == "x-2021" and tp_paint == "PPMR" -%}{%- assign tp_trim = "MTX10" -%}{%- endif -%}
+  {%- capture tesla_render -%}https://static-assets.tesla.com/configurator/compositor?context=design_studio_2&options={% if tp_trim != "" %}${{ tp_trim }},{% endif %}${{ tp_paint }},${{ tp_rim }}{% if tp_inside != "" %},${{ tp_inside }}{% endif %}&view=STUD_3QTR&model={{ tp_model }}&size=1920&bkba_opt=1{%- endcapture -%}
+{%- endif -%}
+
 <style>
-  .tf { display: none; }
-  .screen--frame .tf-standard, .screen--frame .tf ~ .title_bar { display: none; }
-  .screen--frame .tf { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 44px;
+  /* A title bar's height stays free at the bottom. */
+  .screen--frame .tf { height: calc(100% - var(--title-bar-height)); display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 44px;
     padding: 64px 72px 60px; box-sizing: border-box; color: #000;
     font-family: var(--framework-typeface, "Inter Variable"), "Inter Variable", Inter, sans-serif; -webkit-font-smoothing: antialiased; }
   /* A line that hides what overflows it is at least 1.25 times its type tall, so the tails of g, y, p and q are not cut. */
@@ -71,10 +244,10 @@ and the title bar.
 {% if has_car == false %}
   <div class="tf-empty">
     <span class="tf-name">No data from Tessie</span>
-    <span class="tf-note">{% if car.error %}Tessie: {{ car.error }}{% else %}Check the Tessie access token and VIN in this plugin's settings.{% endif %}</span>
+    <span class="tf-note">{% if car.error %}Tessie: {{ car.error | escape }}{% else %}Check the Tessie access token and VIN in this plugin's settings.{% endif %}</span>
   </div>
 {% else %}
-  <div class="tf-band"><span class="tf-carname{% if car_name.size > 12 %} tf-carname--long{% endif %}">{{ car_name }}</span>{% if tesla_render != "" %}<img class="tf-render image-dither" style="--s: {{ tp_scale }}; --x: {{ tp_x }}; --y: {{ tp_y }}" src="{{ tesla_render }}" alt="" onerror="this.remove()">{% endif %}</div>
+  <div class="tf-band"><span class="tf-carname{% if name_length > 12 %} tf-carname--long{% endif %}">{{ car_name }}</span>{% if tesla_render != "" %}<img class="tf-render image-dither" style="--s: {{ tp_scale }}; --x: {{ tp_x }}; --y: {{ tp_y }}" src="{{ tesla_render }}" alt="" onerror="this.remove()">{% endif %}</div>
   <div class="tf-row">
     <div class="tf-lead">
       <div class="tf-figure">
@@ -121,7 +294,7 @@ and the title bar.
         {% if has_drive %}
         {%- comment -%} The destination on two lines: the street, then the city and state. Tessie's address is
         "street, city, state ZIP[, country]"; the state part loses its ZIP code (a five-digit number, or ZIP+4). {%- endcomment -%}
-        {%- assign address_parts = drive.ending_location | default: "" | split: "," -%}
+        {%- assign address_parts = drive.ending_location | default: "" | escape | split: "," -%}
         {%- assign drive_street = address_parts[0] | default: "" | strip -%}
         {%- assign drive_city = address_parts[1] | default: "" | strip -%}
         {%- assign drive_state = "" -%}
@@ -155,4 +328,4 @@ and the title bar.
   </div>
 {% endif %}
 </div>
-{% render 'title_bar', car_name: car_name, status_line: status_line %}
+{% endif %}
