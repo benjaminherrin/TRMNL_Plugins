@@ -1,10 +1,11 @@
-// CrowdStrike Status: Falcon hosts, sensors and alerts, read straight from the Falcon API on every refresh.
+// CrowdStrike Status: Falcon hosts, sensors and alerts, polled straight from the Falcon API.
 //
-// A static plugin with a transform: LaraPaper runs run(input) on each refresh (TRANSFORM_PROVIDER set, Node.js 24+).
-// It signs in with the API client in the plugin's settings (client ID and secret, read-only scopes), reads the hosts,
+// A polling plugin with a transform (TRANSFORM_PROVIDER set, Node.js 24+): LaraPaper polls Falcon's sign-in with the API
+// client in the plugin's settings (settings.yml), then runs run(input) on its answer. That token reads the hosts,
 // their online state, prevention and sensor update policies, the offered sensor builds, on-demand scans and the last
 // 30 days of alerts, and returns the layouts' variables (shared.liquid). It only reads: no request changes anything.
-// Requests: one for the token, then six at once, then up to four at once (11 of the 20 a run may make).
+// Requests: up to 10 of the 20 a run may make, one after another (as LaraPaper answers them), the hosts first. The token
+// is never in what is returned.
 //
 // API client scopes (Falcon console, Support and resources, API clients and keys), all Read: Hosts, Alerts,
 // Prevention policies, Sensor update policies, On-demand scans (ODS).
@@ -16,15 +17,18 @@ const CLOUDS = {
 const OPEN = ['new', 'in_progress', 'reopened'];
 const PLATFORMS = ['Windows', 'Mac', 'Linux'];
 const MAX_ALERTS = 50, MAX_SCANS = 100, LOOKBACK_DAYS = 30;
+// LaraPaper stops a transform after 5 seconds and keeps the polled answer (the token) instead: what has not been
+// read by then is left out and named on the screen.
+const TIME_LIMIT = 4000;
 
 function query(pairs) {
   return pairs.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('&');
 }
 
-async function call(base, token, method, path, body) {
+async function call(base, token, method, path, body, signal) {
   const headers = { Accept: 'application/json', Authorization: `Bearer ${token}` };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const response = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const response = await fetch(base + path, { method, headers, signal, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!response.ok) throw new Error(`${path.split('?')[0]}: HTTP ${response.status}`);
   return response.json();
 }
@@ -98,36 +102,33 @@ async function run(input) {
   const zone = (trmnl.user || {}).time_zone_iana || 'UTC';
   const base = CLOUDS[values.cloud] || CLOUDS['us-1'];
   const id = String(values.client_id || '').trim(), secret = String(values.client_secret || '').trim();
-  if (!id || !secret) return { host_name: 'CrowdStrike', updated_at: '--', needs_setup: true };
-
-  const tokenResponse = await fetch(`${base}/oauth2/token`, {
-    method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: query([['client_id', id], ['client_secret', secret]]),
-  });
-  if (!tokenResponse.ok) throw new Error(`Falcon sign-in: HTTP ${tokenResponse.status}`);
-  const token = (await tokenResponse.json()).access_token;
+  const token = input.access_token;
+  if (!id || !secret || !token) return { host_name: 'CrowdStrike', updated_at: '--', needs_setup: !id || !secret, sign_in_failed: !token };
 
   const nowDate = new Date(), now = Math.floor(nowDate.getTime() / 1000), errors = [];
   const since = new Date(nowDate.getTime() - LOOKBACK_DAYS * 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
-  const section = (name, promise, fallback) => promise.catch(() => { errors.push(name); return fallback; });
-  const empty = { resources: [] };
-  const [deviceIds, alertIds, preventions, sensorUpdates, offered, scanIds] = await Promise.all([
-    section('hosts', call(base, token, 'GET', '/devices/queries/devices/v1?limit=100'), empty),
-    section('alerts', call(base, token, 'GET', '/alerts/queries/alerts/v2?' + query([
-      ['filter', `created_timestamp:>='${since}'`], ['sort', 'created_timestamp.desc'], ['limit', MAX_ALERTS]])), empty),
-    section('prevention', call(base, token, 'GET', '/policy/combined/prevention/v1?limit=100'), empty),
-    section('sensor update', call(base, token, 'GET', '/policy/combined/sensor-update/v2?limit=100'), empty),
-    section('builds', call(base, token, 'GET', '/policy/combined/sensor-update-builds/v1'), empty),
-    section('scans', call(base, token, 'GET', `/ods/queries/scan-hosts/v1?limit=${MAX_SCANS}`), empty),
-  ]);
-  const ids = deviceIds.resources || [], foundAlerts = alertIds.resources || [], foundScans = scanIds.resources || [];
-  const byIds = (key, list) => query(list.map((value) => [key, value]));
-  const [devices, onlineState, alertItems, scanItems] = await Promise.all([
-    ids.length ? section('hosts', call(base, token, 'GET', '/devices/entities/devices/v2?' + byIds('ids', ids)), empty) : empty,
-    ids.length ? section('online state', call(base, token, 'GET', '/devices/entities/online-state/v1?' + byIds('ids', ids)), empty) : empty,
-    foundAlerts.length ? section('alerts', call(base, token, 'POST', '/alerts/entities/alerts/v2', { composite_ids: foundAlerts }), empty) : empty,
-    foundScans.length ? section('scans', call(base, token, 'GET', '/ods/entities/scan-hosts/v1?' + byIds('ids', foundScans)), empty) : empty,
-  ]);
+  const end = Date.now() + TIME_LIMIT;
+  const read = async (name, method, path, body) => {
+    const left = end - Date.now();
+    try {
+      if (left <= 0) throw new Error('Out of time');
+      return await call(base, token, method, path, body, AbortSignal.timeout(left));
+    } catch { errors.push(name); return { resources: [] }; }
+  };
+  // The details of the items a search found, if any.
+  const details = (name, path, key, ids) => (ids.length ? read(name, 'GET', path + query(ids.map((id) => [key, id]))) : { resources: [] });
+  const ids = (await read('hosts', 'GET', '/devices/queries/devices/v1?limit=100')).resources || [];
+  const devices = await details('hosts', '/devices/entities/devices/v2?', 'ids', ids);
+  const onlineState = await details('online state', '/devices/entities/online-state/v1?', 'ids', ids);
+  const alertIds = await read('alerts', 'GET', '/alerts/queries/alerts/v2?' + query([
+    ['filter', `created_timestamp:>='${since}'`], ['sort', 'created_timestamp.desc'], ['limit', MAX_ALERTS]]));
+  const foundAlerts = alertIds.resources || [];
+  const alertItems = foundAlerts.length ? await read('alerts', 'POST', '/alerts/entities/alerts/v2', { composite_ids: foundAlerts }) : { resources: [] };
+  const sensorUpdates = await read('sensor update', 'GET', '/policy/combined/sensor-update/v2?limit=100');
+  const preventions = await read('prevention', 'GET', '/policy/combined/prevention/v1?limit=100');
+  const offered = await read('builds', 'GET', '/policy/combined/sensor-update-builds/v1');
+  const foundScans = (await read('scans', 'GET', `/ods/queries/scan-hosts/v1?limit=${MAX_SCANS}`)).resources || [];
+  const scanItems = await details('scans', '/ods/entities/scan-hosts/v1?', 'ids', foundScans);
 
   const online = {};
   for (const item of onlineState.resources || []) online[item.id] = item.state;

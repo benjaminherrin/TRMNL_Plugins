@@ -1,7 +1,6 @@
 // Made-up answers from the Falcon API, so that the transform can run without an account (scripts/check_layouts.sh).
 const now = Date.now(), iso = (s) => new Date(now - s * 1000).toISOString();
 const answers = {
-  '/oauth2/token': { access_token: 'fake' },
   '/devices/queries/devices/v1': { resources: ['d1', 'd2'] },
   '/alerts/queries/alerts/v2': { resources: ['a1'], meta: { pagination: { total: 1 } } },
   '/policy/combined/prevention/v1': { resources: [

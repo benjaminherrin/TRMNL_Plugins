@@ -1,16 +1,18 @@
 ---
-strategy: static
+# LaraPaper updates the plugin with this id when a newer version is imported, keeping its settings: never change it.
+id: 01a2b95d-48a8-7c49-9de9-124c6e4c7f2b
+strategy: polling
 no_screen_padding: 'no'
 dark_mode: 'no'
-# Nothing is posted or polled: transform.js reads the Falcon API on each refresh (LaraPaper's transforms).
-static_data: '{}'
-polling_verb: get
+static_data: ''
+# LaraPaper polls Falcon's sign-in with the API client below; transform.js reads the rest with the token it answers with.
+polling_verb: post
 framework_version: 3.4.3
 serverless_language: js
 refresh_interval_floor: '10'
-polling_url: ''
-polling_headers: ''
-polling_body: ''
+polling_url: 'https://{% case cloud %}{% when "us-2" %}api.us-2{% when "eu-1" %}api.eu-1{% when "us-gov-1" %}api.laggar.gcw{% else %}api{% endcase %}.crowdstrike.com/oauth2/token'
+polling_headers: 'Content-Type=application/x-www-form-urlencoded'
+polling_body: 'client_id={{ client_id | strip | url_encode }}&client_secret={{ client_secret | strip | url_encode }}'
 oauth_enabled: 'false'
 oauth_pkce_enabled: 'no'
 name: CrowdStrike Status
@@ -20,8 +22,8 @@ custom_fields:
 - keyname: about
   field_type: author_bio
   name: About
-  description: CrowdStrike Falcon at a glance, read straight from the Falcon API on each refresh by the plugin's
-    transform (LaraPaper with transforms turned on, TRANSFORM_PROVIDER). One column per host (at most four), with its
+  description: CrowdStrike Falcon at a glance, polled straight from the Falcon API (LaraPaper with transforms turned on,
+    TRANSFORM_PROVIDER). One column per host (at most four), with its
     online state, last check-in, sensor build and whether it is on its update policy's target, prevention settings
     on, uninstall protection, and alerts; open alerts and sensor problems in a black box. Nothing is changed.
 - keyname: client_id

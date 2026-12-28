@@ -1,4 +1,6 @@
 ---
+# LaraPaper updates the plugin with this id when a newer version is imported, keeping its settings: never change it.
+id: 01a2a5c2-1918-7df3-ab79-a763c1ff6ef0
 strategy: static
 no_screen_padding: 'no'
 dark_mode: 'no'

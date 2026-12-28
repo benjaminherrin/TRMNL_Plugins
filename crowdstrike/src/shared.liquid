@@ -4,7 +4,7 @@
 {%- capture no_data -%}
 <div class="layout layout--col layout--center gap--small">
   <span class="title title--large text--center">Waiting for CrowdStrike data</span>
-  <span class="label label--large label--gray 1bit:text--black text--center">{% if needs_setup %}Enter an API client ID and secret in the plugin's settings.{% else %}The first reading arrives at the next refresh.{% endif %}</span>
+  <span class="label label--large label--gray 1bit:text--black text--center">{% if needs_setup %}Enter an API client ID and secret in the plugin's settings.{% elsif sign_in_failed %}Falcon did not sign in. Check the API client ID, secret and cloud in the plugin's settings.{% else %}The first reading arrives at the next refresh.{% endif %}</span>
 </div>
 {%- endcapture -%}
 
