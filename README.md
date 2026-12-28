@@ -38,7 +38,10 @@ layouts support rather than what LaraPaper shows today. The car is Tesla's own p
 
 Download a plugin's zip from the [latest release](https://github.com/benjaminherrin/TRMNL_Plugins/releases/latest), or
 build the zips with `bash scripts/build_zips.sh`, then in LaraPaper: **Plugins & Recipes**, **Add …**, **Import Recipe
-Archive**. Importing a newer zip updates the plugin and keeps its settings. Details, settings and the accounts or links each plugin needs: [Installing a plugin](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Installing-a-plugin).
+Archive**. Details, settings and the accounts or links each plugin needs: [Installing a plugin](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Installing-a-plugin).
+
+Importing a newer zip updates the plugin and keeps its settings. Steps, and what to do when plugin ids conflict: [Updating a
+plugin](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Updating-a-plugin).
 
 Requires LaraPaper 0.52.2 or later. Calendar and CrowdStrike run a JavaScript transform, so LaraPaper's transforms
 must be on (`TRANSFORM_PROVIDER=local`).
