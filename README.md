@@ -11,12 +11,16 @@ the TRMNL OG and TRMNL X, with split views for the TRMNL Frame. Each gets its ow
 > **AI-generated code.** This code is almost completely AI generated and maintained. It should be assumed to be a mess
 > but is directed as much as possible to create simple, and maintainable code.
 
-| Plugin | Shows | Needs |
-|---|---|---|
-| [Calendar](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Calendar) | Today's events from one or more calendar links (iCloud, Outlook, ICS), and the coming days if wanted | Calendar links; LaraPaper transforms |
-| [Text](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Text) | Markdown typed into the plugin's settings, sized to fill the screen | — |
-| [Tessie](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Tessie) | A Tesla's battery, charging, locks, location and last drive, from Tessie | A Tessie access token |
-| [CrowdStrike](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/CrowdStrike) | CrowdStrike Falcon hosts, sensors and alerts | A read-only Falcon API client; LaraPaper transforms |
+| Plugin | Shows | Data strategy | Needs |
+|---|---|---|---|
+| [Calendar](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Calendar) | Today's events from one or more calendar links (iCloud, Outlook, ICS), and the coming days if wanted | Polling, with a transform | Calendar links; LaraPaper transforms |
+| [Text](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Text) | Markdown typed into the plugin's settings, sized to fill the screen | Static | — |
+| [Tessie](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Tessie) | A Tesla's battery, charging, locks, location and last drive, from Tessie | Polling | A Tessie access token |
+| [CrowdStrike](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/CrowdStrike) | CrowdStrike Falcon hosts, sensors and alerts | Static, with a transform | A read-only Falcon API client; LaraPaper transforms |
+
+The data strategy is LaraPaper's setting for how a plugin gets its data; importing a plugin sets it. None uses Webhook.
+CrowdStrike is Static on purpose: its transform signs in to Falcon and reads it, which Polling cannot do
+([how each one works](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Installing-a-plugin#data-strategy)).
 
 ## Previews
 

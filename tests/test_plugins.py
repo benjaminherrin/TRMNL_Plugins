@@ -21,6 +21,15 @@ class PluginsTest(unittest.TestCase):
             self.assertNotRegex(settings(name), r"(?m)^id:")  # an id would tie the import to someone's own plugin
             self.assertTrue((ROOT / "previews" / f"{name}.png").is_file(), name)
 
+    def test_readme_names_each_plugins_data_strategy(self):
+        rows = (ROOT / "README.md").read_text(encoding="utf-8").splitlines()
+        for name in PLUGINS:
+            strategy = settings(name).split("\nstrategy: ", 1)[1].split("\n", 1)[0].capitalize()
+            if (ROOT / name / "src" / "transform.js").is_file():
+                strategy += ", with a transform"
+            row = next(row for row in rows if row.lower().startswith(f"| [{name}]"))
+            self.assertEqual(row.split(" | ")[2], strategy, name)
+
     def test_tessie_polls_cached_data_only_with_the_users_own_token(self):
         text = settings("tessie")
         self.assertIn("strategy: polling", text)
