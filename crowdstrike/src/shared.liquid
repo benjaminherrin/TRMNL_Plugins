@@ -84,8 +84,11 @@ there to a whole pixel, once now and once loaded. The same in the Calendar, Tess
      hosts go two to a row, so a row's label and value do not meet. */
   .screen--portrait .cs-totals > div { justify-content: space-between; }
   .screen--portrait .cs-totals .value { font-size: 48px !important; line-height: 1.1 !important; }
-  .screen--portrait.screen--lg .cs-totals .value { font-size: 88px !important; }
+  .screen--portrait.screen--lg .cs-totals .value { font-size: 72px !important; }
   .screen--portrait .cs-hosts { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; row-gap: 20px !important; }
+  /* The X: two rows of hosts fit only with tighter lines. */
+  .screen--portrait.screen--lg .cs-hosts .flex--row { padding-top: 0 !important; padding-bottom: 0 !important; }
+  .screen--portrait.screen--lg .cs-hosts .value { font-size: 44px !important; line-height: 1.1 !important; }
   .screen--portrait .cs-hosts > :nth-child(odd) { padding-left: 0 !important; border-left: 0 !important; background-image: none !important; }
   .screen--portrait .cs-hosts > :nth-child(odd)::before, .screen--portrait .cs-hosts > :nth-child(odd)::after { display: none !important; }
 </style>
@@ -108,7 +111,7 @@ there to a whole pixel, once now and once loaded. The same in the Calendar, Tess
       <span class="value value--xxlarge lg:value--xxxlarge value--tnums">{{ sensors_on_target }}/{{ hosts_total }}</span>
     </div>
   </div>
-  {%- comment -%} One column per host, at most four; a platform with no host yet shows what it will get. The
+  {%- comment -%} One column per host, at most four. The
   status is a large value under the name, readable at a distance; seven rows at most below it (Last scan last, on
   Windows and Mac only), no row padding and no
   platform line on the OG. {%- endcomment -%}
@@ -120,21 +123,17 @@ there to a whole pixel, once now and once loaded. The same in the Calendar, Tess
         <span class="title title--base lg:title--xlarge" data-clamp="1">{% if host.attention %}! {% endif %}{{ host.name }}</span>
         <span class="label label--small lg:label--large label--gray 1bit:text--black hidden lg:block" data-clamp="1">{{ host.platform }} · {{ host.os }}</span>
       </div>
-      {% if host.waiting %}
-        <span class="value value--small lg:value--large">Waiting</span>
-        <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Prevention</span><span class="label label--base lg:label--xlarge">{{ host.prevention }}</span></div>
-        <span class="label label--small lg:label--large label--gray 1bit:text--black">Appears at the next refresh after its sensor registers</span>
-      {% else %}
-        <span class="value value--small lg:value--large">{% if host.status != "Online" %}! {% endif %}{{ host.status }}</span>
-        <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Last seen</span><span class="label label--base lg:label--xlarge">{{ host.seen }}</span></div>
-        <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Sensor</span><span class="label label--base lg:label--xlarge value--tnums">{{ host.sensor }}{% if host.channel != "" %} {{ host.channel }}{% endif %}</span></div>
-        <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Version</span><span class="label label--base lg:label--xlarge">{% if host.sensor_state == "Update pending" %}! {% endif %}{{ host.sensor_state }}</span></div>
-        <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Prevention</span><span class="label label--base lg:label--xlarge value--tnums">{{ host.prevention }}</span></div>
-        <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Uninstall lock</span><span class="label label--base lg:label--xlarge">{{ host.uninstall }}</span></div>
-        <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Alerts 30d</span><span class="label label--base lg:label--xlarge value--tnums">{{ host.alerts }}{% if host.open > 0 %} · {{ host.open }} open{% endif %}</span></div>
-        {% if host.scan != "" %}<div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Last scan</span><span class="label label--base lg:label--xlarge">{{ host.scan }}</span></div>{% endif %}
-      {% endif %}
+      <span class="value value--small lg:value--large">{% if host.status != "Online" %}! {% endif %}{{ host.status }}</span>
+      <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Last seen</span><span class="label label--base lg:label--xlarge">{{ host.seen }}</span></div>
+      <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Sensor</span><span class="label label--base lg:label--xlarge value--tnums">{{ host.sensor }}{% if host.channel != "" %} {{ host.channel }}{% endif %}</span></div>
+      <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Version</span><span class="label label--base lg:label--xlarge">{% if host.sensor_state == "Update pending" %}! {% endif %}{{ host.sensor_state }}</span></div>
+      <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Prevention</span><span class="label label--base lg:label--xlarge value--tnums">{{ host.prevention }}</span></div>
+      <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Uninstall lock</span><span class="label label--base lg:label--xlarge">{{ host.uninstall }}</span></div>
+      <div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Alerts 30d</span><span class="label label--base lg:label--xlarge value--tnums">{{ host.alerts }}{% if host.open > 0 %} · {{ host.open }} open{% endif %}</span></div>
+      {% if host.scan != "" %}<div class="flex flex--row flex--between w--full border--h-10 lg:py--1"><span class="label label--base lg:label--xlarge">Last scan</span><span class="label label--base lg:label--xlarge">{{ host.scan }}</span></div>{% endif %}
     </div>
+    {% else %}
+    <span class="label label--large lg:label--xlarge">No hosts to show</span>
     {% endfor %}
   </div>
   {% if api_errors != "" %}<span class="label label--small lg:label--base">! API sections unavailable: {{ api_errors }}</span>{% endif %}

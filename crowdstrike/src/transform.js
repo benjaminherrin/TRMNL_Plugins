@@ -183,11 +183,6 @@ async function run(input) {
       attention: status.toLowerCase() !== 'online' || hostOpen > 0 || state === 'Update pending',
     });
   }
-  for (const platform of PLATFORMS) {
-    if (sorted.some((device) => device.platform_name === platform)) continue;
-    const policy = policies.find((item) => item.platform === platform && item.name === 'platform_default');
-    if (policy) hosts.push({ name: `${platform} host`, platform, os: 'Not enrolled yet', status: 'Waiting', waiting: true, prevention: `${policy.on}/${policy.total}` });
-  }
   const alertLines = openAlerts.slice(0, 3).map((alert) =>
     `${String(alert.severity || 'Alert').toUpperCase()} · ${alert.host || 'host'} · ${alert.name || 'see the Falcon console'}`.slice(0, 70));
   alertLines.push(...problems.slice(0, Math.max(0, 3 - alertLines.length)));
@@ -198,7 +193,7 @@ async function run(input) {
     cs_ready: true, hosts_total: sorted.length,
     hosts_online: sorted.filter((device) => online[device.device_id] === 'online').length,
     alerts_open: openAlerts.length, alerts_30d: (alertIds.meta && alertIds.meta.pagination && alertIds.meta.pagination.total) ?? alerts.length,
-    sensors_on_target: hosts.filter((host) => !host.waiting && ['On target', 'No target'].includes(host.sensor_state)).length,
+    sensors_on_target: hosts.filter((host) => ['On target', 'No target'].includes(host.sensor_state)).length,
     api_errors: [...new Set(errors)].sort().join(', ').slice(0, 60),
     hosts: hosts.slice(0, 4),
     alert_active: count > 0,

@@ -92,7 +92,9 @@ class PluginsTest(unittest.TestCase):
     def test_crowdstrike_reads_falcon_with_the_polled_token_and_never_keeps_it(self):
         found = self.crowdstrike({"access_token": "polled-token"})
         self.assertEqual({"Bearer polled-token api.us-2.crowdstrike.com"}, set(found["asked"]))
-        self.assertEqual((2, 2, ""), tuple(found["output"][key] for key in ("hosts_total", "hosts_online", "api_errors")))
+        self.assertEqual((3, 2, ""), tuple(found["output"][key] for key in ("hosts_total", "hosts_online", "api_errors")))
+        # A column per host in Falcon and no other: none for a platform that only has a policy (the made-up Windows one).
+        self.assertEqual(["notebook", "server", "studio"], [host["name"] for host in found["output"]["hosts"]])
         self.assertNotIn("polled-token", json.dumps(found["output"]))
 
     @unittest.skipUnless(NODE, "Node.js is needed to run CrowdStrike's transform")
@@ -102,7 +104,7 @@ class PluginsTest(unittest.TestCase):
         found = self.crowdstrike(polled)
         self.assertEqual("POST /oauth2/token api.us-2.crowdstrike.com", found["asked"][0])
         self.assertEqual({"Bearer own-token api.us-2.crowdstrike.com"}, set(found["asked"][1:]))
-        self.assertEqual((2, ""), (found["output"]["hosts_total"], found["output"]["api_errors"]))
+        self.assertEqual((3, ""), (found["output"]["hosts_total"], found["output"]["api_errors"]))
         self.assertNotIn("own-token", json.dumps(found["output"]))
         refused = self.crowdstrike(polled, secret="wrong")
         self.assertEqual((1, True, False), (len(refused["asked"]), refused["output"]["sign_in_failed"], refused["output"]["needs_setup"]))
@@ -112,7 +114,7 @@ class PluginsTest(unittest.TestCase):
     @unittest.skipUnless(NODE, "Node.js is needed to run CrowdStrike's transform")
     def test_crowdstrike_shows_the_hosts_when_falcon_is_too_slow_for_the_rest(self):
         found = self.crowdstrike({"access_token": "polled-token"}, silent=True)
-        self.assertEqual((2, 4), (found["output"]["hosts_total"], len(found["asked"])))
+        self.assertEqual((3, 4), (found["output"]["hosts_total"], len(found["asked"])))
         self.assertEqual("alerts, builds, prevention, scans, sensor update", found["output"]["api_errors"])
 
     def test_text_is_markdown_from_its_settings(self):

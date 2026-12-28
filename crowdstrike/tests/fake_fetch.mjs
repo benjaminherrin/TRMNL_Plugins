@@ -1,7 +1,7 @@
 // Made-up answers from the Falcon API, so that the transform can run without an account (scripts/check_layouts.sh).
 const now = Date.now(), iso = (s) => new Date(now - s * 1000).toISOString();
 const answers = {
-  '/devices/queries/devices/v1': { resources: ['d1', 'd2'] },
+  '/devices/queries/devices/v1': { resources: ['d1', 'd2', 'd3'] },
   '/alerts/queries/alerts/v2': { resources: ['a1'], meta: { pagination: { total: 1 } } },
   '/policy/combined/prevention/v1': { resources: [
     { id: 'p1', name: 'Workstations', platform_name: 'Mac', prevention_settings: [{ settings: [{ value: { enabled: true } }, { value: { detection: 'MODERATE' } }, { value: { enabled: false } }] }] },
@@ -13,8 +13,10 @@ const answers = {
     { device_id: 'd1', hostname: 'studio.local', platform_name: 'Mac', os_version: 'Golden Gate (27)', agent_version: '7.20.1.123', last_seen: iso(120),
       device_policies: { prevention: { policy_id: 'p1' }, sensor_update: { policy_id: 's1', uninstall_protection: 'ENABLED' } } },
     { device_id: 'd2', hostname: 'server', platform_name: 'Linux', os_version: 'Ubuntu 26.04', agent_version: '7.20.1.9', last_seen: iso(1100),
-      device_policies: { prevention: { policy_id: 'p1' }, sensor_update: { policy_id: 's1' } } }] },
-  '/devices/entities/online-state/v1': { resources: [{ id: 'd1', state: 'online' }, { id: 'd2', state: 'online' }] },
+      device_policies: { prevention: { policy_id: 'p1' }, sensor_update: { policy_id: 's1' } } },
+    { device_id: 'd3', hostname: 'notebook.local', platform_name: 'Mac', os_version: 'Golden Gate (27)', agent_version: '7.19.4.88', last_seen: iso(18000),
+      device_policies: { prevention: { policy_id: 'p1' }, sensor_update: { policy_id: 's1', uninstall_protection: 'ENABLED' } } }] },
+  '/devices/entities/online-state/v1': { resources: [{ id: 'd1', state: 'online' }, { id: 'd2', state: 'online' }, { id: 'd3', state: 'offline' }] },
   '/alerts/entities/alerts/v2': { resources: [{ status: 'closed', severity_name: 'High', display_name: 'Suspicious script', device: { hostname: 'server', device_id: 'd2' }, created_timestamp: iso(600) }] },
   '/ods/entities/scan-hosts/v1': { resources: [{ host_id: 'd1', status: 'completed', completed_on: iso(86400 * 2), filecount: { malicious: 0 } }] },
 };
