@@ -6,7 +6,8 @@ import fs from 'node:fs';
 const out = '/tmp/lpcheck/out', INCH = 62;
 const SCREENS = { og_png: ['TRMNL OG', 7.5, 800, 480], v2: ['TRMNL X', 10.3, 1872, 1404], frame: ['TRMNL Frame', 31.5, 2560, 1440] };
 const TITLES = { calendar: 'Calendar', 'calendar-fill': 'Calendar, "Fill the screen" on', 'calendar-family': 'Calendar: Family and school',
-  'calendar-work': 'Calendar: Work', text: 'Text', tessie: 'Tessie Car Status', crowdstrike: 'CrowdStrike' };
+  'calendar-work': 'Calendar: Work', 'calendar-split': 'Calendar, "Split start and end times" on',
+  weather: 'Weather', 'weather-metric': 'Weather, outside the United States', 'weather-webhook': 'Weather (WeatherKit)', text: 'Text', tessie: 'Tessie Car Status', crowdstrike: 'CrowdStrike' };
 const plugins = [...new Set(fs.readdirSync(out).filter((f) => f.endsWith('__og_png__full.png')).map((f) => f.split('__')[0]))];
 const figure = (plugin, screen, turned) => {
   const [name, inches, w, h] = SCREENS[screen], k = inches / Math.hypot(w, h) * INCH;

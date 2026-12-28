@@ -69,7 +69,7 @@ await browser.close();
 
 // What must fit: every plugin's full view, every view on the Frame (each shows the full layout), and the half and quadrant
 // views of these plugins; the rest is only reported.
-const ALL_VIEWS = ['calendar', 'tessie'];
+const ALL_VIEWS = ['calendar', 'tessie', 'weather', 'weather-webhook'];
 const inScope = (r) => r.key.endsWith('__full') || r.key.includes('__frame__') || ALL_VIEWS.includes(r.key.split('__')[0]);
 const failed = (r) => inScope(r) && (r.error || r.leaked || r.cuts || r.spare < r.need);
 fs.writeFileSync(`${out}/measure.json`, JSON.stringify(results, null, 1));

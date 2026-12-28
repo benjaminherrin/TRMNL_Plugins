@@ -1,0 +1,55 @@
+---
+# LaraPaper updates the plugin with this id when a newer version is imported, keeping its settings: never change it.
+id: 01a2ba3e-681c-7c64-a910-6817220f20b5
+strategy: polling
+no_screen_padding: 'no'
+dark_mode: 'no'
+static_data: ''
+polling_verb: get
+# From the places field, one a line ("Name, latitude, longitude"; at most 4, any other line skipped): one Open-Meteo address for
+# all of them, then a National Weather Service alerts address for each. transform.js reads the same lines in the same order.
+polling_url: |-
+  {%- assign rows = place_list | strip | newline_to_br | split: "<br />" -%}
+  {%- assign lats = "" -%}{%- assign lons = "" -%}{%- assign alerts = "" -%}{%- assign found = 0 -%}
+  {%- for row in rows -%}
+  {%- assign parts = row | split: "," | reverse -%}
+  {%- if parts.size > 2 and found < 4 -%}
+  {%- assign found = found | plus: 1 -%}
+  {%- assign lat = parts[1] | strip | url_encode -%}{%- assign lon = parts[0] | strip | url_encode -%}
+  {%- assign lats = lats | append: "," | append: lat -%}{%- assign lons = lons | append: "," | append: lon -%}
+  {%- capture alerts -%}{{ alerts }}
+  https://api.weather.gov/alerts/active?status=actual&point={{ lat }},{{ lon }}{%- endcapture -%}
+  {%- endif -%}
+  {%- endfor -%}
+  https://api.open-meteo.com/v1/forecast?latitude={{ lats | remove_first: "," }}&longitude={{ lons | remove_first: "," }}&timezone=auto&forecast_days=7&forecast_hours=13&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m,uv_index&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max{% unless units == "metric" %}&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch{% endunless %}
+  {{ alerts }}
+polling_headers: ''
+polling_body: ''
+framework_version: 3.4.7
+serverless_language: js
+refresh_interval_floor: '5'
+oauth_enabled: 'false'
+oauth_pkce_enabled: 'no'
+name: Weather
+description: The weather now, the next 12 hours, the week, US alerts and US radar
+refresh_interval: 15
+custom_fields:
+- keyname: about
+  field_type: author_bio
+  name: About
+  description: The weather from Open-Meteo (open-meteo.com, free for non-commercial use, CC BY 4.0), worldwide, without an
+    account or key. In the United States also alerts from the National Weather Service, and in the contiguous states its
+    radar. LaraPaper's transforms must be on (TRANSFORM_PROVIDER).
+- keyname: place_list
+  field_type: text
+  name: Places
+  description: One place per line, as name, latitude, longitude (west and south are negative). The first is the one shown;
+    up to 3 more are listed in the half vertical view.
+  placeholder: Denver, 39.7392, -104.9903
+- keyname: units
+  field_type: select
+  name: Units
+  options:
+  - °F, mph, inches: imperial
+  - °C, km/h, mm: metric
+  default: imperial

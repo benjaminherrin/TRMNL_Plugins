@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PLUGINS = ("calendar", "crowdstrike", "tessie", "text")
+PLUGINS = ("calendar", "crowdstrike", "tessie", "text", "weather", "weather-webhook")
 LAYOUTS = ("full", "half_horizontal", "half_vertical", "quadrant", "shared")
 NODE = shutil.which("node")
 # Runs CrowdStrike's transform.js on a polled answer, with tests/fake_fetch.mjs (or one that never answers) as Falcon.

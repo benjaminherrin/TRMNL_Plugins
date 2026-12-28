@@ -1,0 +1,12 @@
+{
+  "team_id": "ABCDE12345",
+  "key_id": "FGHIJ67890",
+  "service_id": "com.example.weather",
+  "key_file": "/path/to/AuthKey_FGHIJ67890.p8",
+  "webhooks": ["http://larapaper.example:4567/api/custom_plugins/the-plugins-own-address"],
+  "units": "imperial",
+  "places": [
+    {"name": "Kansas City", "latitude": 39.0997, "longitude": -94.5786, "timezone": "America/Chicago", "country": "US"},
+    {"name": "Paris", "latitude": 48.8566, "longitude": 2.3522, "timezone": "Europe/Paris", "country": "FR"}
+  ]
+}

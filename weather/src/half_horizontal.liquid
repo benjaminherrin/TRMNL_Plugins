@@ -1,0 +1,57 @@
+{% if trmnl.device.model == 'frame' %}{{ lp_frame_split }}{% else %}
+{% if has_data == false %}
+  {{ no_data }}
+{% else %}
+{%- comment -%}
+Half horizontal (a mashup's top or bottom half): Now outlined at the left, the next hours (every other hour) beside it,
+under the main place's alert when there is one (inside Now it had no room on the OG);
+on the X a third column at the right, the main place's radar when there is radar data, otherwise the next four days.
+{%- endcomment -%}
+{% render 'sv_style' %}
+<style>
+  .wh { width: 100%; height: calc(100% - 28px); display: flex; gap: 16px; align-items: stretch; }
+  .screen--lg .wh { height: calc(100% - 40px); gap: 28px; }
+  .wh > .sv-now { flex: 0 0 38%; justify-content: center; }
+  /* The condition under the icon and temperature: beside them it was cut to two letters. */
+  .wh .sv-main { flex-wrap: wrap; row-gap: 2px; }
+  .wh .sv-cond { flex-basis: 100%; }
+  .wh-mid { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+  .wh-mid { gap: 10px; }
+  .wh-mid > .sv-part { border-top: 0; padding-top: 0; }
+  .wh-side { display: none; }
+  .screen--lg .wh-side { display: flex; flex: 0 0 28%; min-width: 0; flex-direction: column; justify-content: center; }
+  .wh-side .wr { flex: 1 1 auto; }
+  /* The OG with radar: Now, the next hours, then the radar in the top right corner (where the Frame has it). */
+  :is(.screen--og_png, .screen--ogv2) .wh--radar > .wh-side { display: flex; flex: 0 0 26%; min-width: 0; flex-direction: column; }
+  :is(.screen--og_png, .screen--ogv2) .wh--radar > .sv-now { flex-basis: 32%; }
+  .wh-side .sv-day:nth-child(n+5) { display: none; }
+  /* A remix's sections on the X (this view in a section about 690 by 254): the view reads
+     its own box. Narrow: three of the next hours (four ran together). Short: a smaller Now, the hours without icons. */
+  .screen--lg .wh { container-type: size; container-name: wh; }
+  @container wh (max-width: 760px) {
+    .screen--lg .wh { gap: 16px; }
+    .screen--lg .wh > .sv-now { flex-basis: 40%; }
+    .screen--lg .wh-side { flex-basis: 30%; }
+    .screen--lg .wh .sv-hour:nth-child(n+4) { display: none; }
+  }
+  @container wh (max-height: 260px) {
+    .screen--lg .wh .sv-main .wx-icon { width: 48px; height: 48px; }
+    .screen--lg .wh .sv-main .value { font-size: 64px !important; line-height: 1 !important; }
+    .screen--lg .wh .sv-hour .wx-icon { display: none; }
+  }
+</style>
+<div class="layout layout--col layout--top layout--stretch-x">
+  <div class="wh{% if main.map.radar %} wh--radar{% endif %}">
+    {% render 'now_box', main: main, deg: deg, pill: false %}
+    <div class="wh-mid">
+      {% for alert in main.alerts limit: 1 %}<span class="sv-pill label label--small lg:label--base">{{ alert.text }}</span>{% endfor %}
+      {% render 'hour_strip', main: main, deg: deg, step: 2 %}
+    </div>
+    <div class="wh-side">
+      {% if main.map.radar %}{% render 'radar', main: main, classes: "" %}{% else %}{% render 'day_list', main: main, deg: deg %}{% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% render 'title_bar', source: source, updated: updated %}
+{% endif %}

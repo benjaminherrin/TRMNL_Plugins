@@ -87,6 +87,16 @@ custom_fields:
   - 'no'
   default: 'yes'
   optional: true
+- keyname: split_times
+  field_type: select
+  name: Split start and end times
+  description: The start time at the front of an event's line and the end time at its right end. Off, both are at the front
+    (09:00-09:30). A narrow view shows them under the event either way.
+  options:
+  - 'yes'
+  - 'no'
+  default: 'no'
+  optional: true
 - keyname: show_description
   field_type: select
   name: Show details

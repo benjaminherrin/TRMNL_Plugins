@@ -4,7 +4,7 @@ Usage: bundle.py <output folder> [plugin ...] (default: every plugin). Standard 
 
 A plugin's samples are in <plugin>/tests/samples/<name>/ (settings.json and data.json: what LaraPaper polled, before the
 plugin's transform.js, which prepare.mjs runs). "default" is the plugin itself; another sample is a second copy of it, named
-<plugin>-<name>. Tessie's data is a random car each time (../random_tesla.py)."""
+<plugin>-<name>, with the default sample's data unless it has its own. Tessie's data is a random car each time (../random_tesla.py)."""
 
 import json
 import pathlib
@@ -35,7 +35,9 @@ def main() -> None:
                 data, settings, car = random_tesla.answers(plugin / "tests" / "fixtures")
                 print(f'This run\'s car: {car} (again: TESSIE_CAR="{car}")')
             else:
-                data, settings = (json.loads((sample / f"{n}.json").read_text()) for n in ("data", "settings"))
+                own = sample / "data.json"
+                data = json.loads((own if own.is_file() else plugin / "tests/samples/default/data.json").read_text())
+                settings = json.loads((sample / "settings.json").read_text())
             (folder / "data.json").write_text(json.dumps(data))
             (folder / "config.json").write_text(json.dumps(settings))
             for extra in (plugin / "src" / "transform.js", plugin / "tests" / "fake_fetch.mjs"):

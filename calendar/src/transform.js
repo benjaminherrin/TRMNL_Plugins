@@ -197,7 +197,8 @@ function agenda(input, now) {
     all_day: allDay.slice(0, MAX_EVENTS), events, count: events.length + allDay.length,
     left: events.filter((item) => item.st !== 'past').length,
     upcoming: events.find((item) => item.st === 'now' || item.st === 'next') || null,
-    calendars, failed, fill, days, show_time: showTime, hide_title_bar: !yes(values.show_title_bar, true),
+    calendars, failed, fill, days, show_time: showTime, split_times: yes(values.split_times, false),
+    hide_title_bar: !yes(values.show_title_bar, true),
   };
 }
 

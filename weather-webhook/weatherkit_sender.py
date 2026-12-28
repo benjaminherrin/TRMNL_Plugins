@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Send the weather from Apple's WeatherKit to the Weather (WeatherKit) plugin in LaraPaper.
+
+    python3 weatherkit_sender.py SETTINGS.json [--dry-run]
+
+Asks WeatherKit once for each place, and posts them all to each webhook address, in the format of ../weather/src/transform.js.
+Run it on a schedule, every 15 minutes for example. Needs Python 3.9 or later and openssl, nothing else. SETTINGS.json is
+weatherkit.example.json filled in; it and the key are secrets, so keep them readable by one account only (chmod 600).
+--dry-run prints what would be sent, without sending it. Setup: the repository's wiki, page Weather.
+"""
+
+import argparse
+import base64
+import json
+import math
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+API = "https://weatherkit.apple.com/api/v1/weather/en"
+SNAPSHOT = "https://snapshot.apple-mapkit.com"
+RADAR = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows"
+LINES = "https://tigerweb.geo.census.gov/arcgis/services/TIGERweb/tigerWMS_Current/MapServer/WMSServer"
+# NOAA's radar mosaic covers the contiguous United States: the places in these time zones.
+RADAR_ZONES = re.compile(r"America/(New_York|Detroit|Chicago|Menominee|Denver|Boise|Phoenix|Los_Angeles"
+                         r"|Kentucky/.+|Indiana/.+|North_Dakota/.+)")
+RADAR_KM, EARTH = 100, 6378137.0  # from the place to the map's side; Web Mercator's radius in meters
+PLACES, HOURS, DAYS = 4, 12, 7
+
+# WeatherKit's condition codes as a word and one of the layouts' icons.
+CONDITIONS = {
+    "Clear": ("Clear", "sun"), "MostlyClear": ("Mostly clear", "sun"), "PartlyCloudy": ("Partly cloudy", "partly"),
+    "MostlyCloudy": ("Mostly cloudy", "cloud"), "Cloudy": ("Cloudy", "cloud"), "Foggy": ("Fog", "fog"),
+    "Haze": ("Haze", "fog"), "Smoky": ("Smoke", "fog"), "BlowingDust": ("Blowing dust", "wind"),
+    "Breezy": ("Breezy", "wind"), "Windy": ("Windy", "wind"), "Drizzle": ("Drizzle", "rain"),
+    "Rain": ("Rain", "rain"), "HeavyRain": ("Heavy rain", "rain"), "SunShowers": ("Showers", "rain"),
+    "IsolatedThunderstorms": ("Isolated storms", "storm"), "ScatteredThunderstorms": ("Scattered storms", "storm"),
+    "Thunderstorms": ("Thunderstorms", "storm"), "StrongStorms": ("Strong storms", "storm"),
+    "TropicalStorm": ("Tropical storm", "storm"), "Hurricane": ("Hurricane", "storm"),
+    "Flurries": ("Flurries", "snow"), "SunFlurries": ("Flurries", "snow"), "Snow": ("Snow", "snow"),
+    "HeavySnow": ("Heavy snow", "snow"), "BlowingSnow": ("Blowing snow", "snow"), "Blizzard": ("Blizzard", "snow"),
+    "Sleet": ("Sleet", "sleet"), "WintryMix": ("Wintry mix", "sleet"), "FreezingDrizzle": ("Freezing drizzle", "sleet"),
+    "FreezingRain": ("Freezing rain", "sleet"), "Hail": ("Hail", "sleet"), "Frigid": ("Frigid", "snow"), "Hot": ("Hot", "sun"),
+}
+
+
+def condition(code, daylight=True):
+    word, icon = CONDITIONS.get(code, (str(code or "Unknown"), "cloud"))
+    return word, icon if daylight else {"sun": "moon", "partly": "partly-night"}.get(icon, icon)
+
+
+def es256(key_file, text):
+    """The text signed with an Apple .p8 key: openssl's DER signature as the two 32-byte numbers Apple expects, base64url."""
+    der = subprocess.run(["openssl", "dgst", "-sha256", "-sign", str(key_file)], input=text.encode(), capture_output=True,
+                         check=True, timeout=20).stdout
+    numbers, at = b"", 2
+    for _ in range(2):
+        size = der[at + 1]
+        numbers += der[at + 2:at + 2 + size].lstrip(b"\0").rjust(32, b"\0")
+        at += 2 + size
+    return base64url(numbers)
+
+
+def base64url(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def token(settings, now):
+    """WeatherKit's sign-in, a JSON Web Token good for 10 minutes."""
+    team, service = settings["team_id"], settings["service_id"]
+    header = {"alg": "ES256", "kid": settings["key_id"], "id": f"{team}.{service}"}
+    claims = {"iss": team, "sub": service, "iat": int(now.timestamp()), "exp": int(now.timestamp()) + 600}
+    text = ".".join(base64url(json.dumps(part).encode()) for part in (header, claims))
+    return f"{text}.{es256(settings['key_file'], text)}"
+
+
+def fetch(place, sign_in, now):
+    """WeatherKit's answer for one place."""
+    hour = now.replace(minute=0, second=0, microsecond=0)
+    query = urllib.parse.urlencode({
+        "dataSets": "currentWeather,forecastHourly,forecastDaily,weatherAlerts", "timezone": place["timezone"],
+        "countryCode": place.get("country", "US"), "hourlyStart": f"{hour:%Y-%m-%dT%H:%M:%SZ}",
+        "hourlyEnd": f"{hour + timedelta(hours=HOURS + 1):%Y-%m-%dT%H:%M:%SZ}",
+        "dailyEnd": f"{hour + timedelta(days=DAYS + 1):%Y-%m-%dT%H:%M:%SZ}"})
+    request = urllib.request.Request(f"{API}/{place['latitude']:.4f}/{place['longitude']:.4f}?{query}",
+                                     headers={"Authorization": f"Bearer {sign_in}"})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        return json.load(response)
+
+
+def parsed(text):
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def clock(moment):
+    return f"{moment.hour % 12 or 12}:{moment:%M} {'am' if moment.hour < 12 else 'pm'}"
+
+
+def degrees(celsius, metric):
+    return None if celsius is None else round(celsius if metric else celsius * 9 / 5 + 32)
+
+
+def percent(fraction):
+    return round((fraction or 0) * 100)
+
+
+def amount(millimeters, metric):
+    """An hour's rain or melted snow: 0.04" or 1.2 mm, empty when there is none to speak of."""
+    value = (millimeters or 0) / (1 if metric else 25.4)
+    if value < (0.05 if metric else 0.005):
+        return ""
+    return f"{value:.1f} mm" if metric else f'{value:.2f}"'
+
+
+def place_data(place, answer, settings, now):
+    """One place as the layouts show it (the variables are listed at the top of ../weather/src/shared.liquid)."""
+    metric, zone = settings.get("units") == "metric", ZoneInfo(place["timezone"])
+    current, today = answer["currentWeather"], now.astimezone(zone).date()
+    hours = []
+    for hour in answer["forecastHourly"]["hours"]:
+        start = parsed(hour["forecastStart"]).astimezone(zone)
+        if start + timedelta(hours=1) <= now:
+            continue
+        hours.append({"h": f"{start.hour % 12 or 12}{'a' if start.hour < 12 else 'p'}", "t": degrees(hour["temperature"], metric),
+                      "f": degrees(hour["temperatureApparent"], metric), "p": percent(hour.get("precipitationChance")),
+                      "a": amount(hour.get("precipitationAmount"), metric),
+                      "i": condition(hour["conditionCode"], hour.get("daylight", True))[1]})
+    days = []
+    for day in answer["forecastDaily"]["days"]:
+        date = parsed(day["forecastStart"]).astimezone(zone).date()
+        if date >= today:
+            word, icon = condition(day["conditionCode"])
+            days.append({"d": "Today" if date == today else f"{date:%a}", "hi": degrees(day["temperatureMax"], metric),
+                         "lo": degrees(day["temperatureMin"], metric), "p": percent(day.get("precipitationChance")), "i": icon, "c": word})
+    alerts = [{"text": alert["description"][:80], "severity": alert.get("severity", "").lower()}
+              for alert in (answer.get("weatherAlerts") or {}).get("alerts", [])
+              if "expireTime" not in alert or parsed(alert["expireTime"]) > now]
+    word, icon = condition(current["conditionCode"], current.get("daylight", True))
+    return {"name": place["name"][:24], "temp": degrees(current["temperature"], metric),
+            "feels": degrees(current["temperatureApparent"], metric), "cond": word, "icon": icon,
+            "wind": round(current["windSpeed"] / (1 if metric else 1.609344)), "humidity": percent(current["humidity"]),
+            "uv": current["uvIndex"], "hi": days[0]["hi"], "lo": days[0]["lo"], "hours": hours[:HOURS], "days": days[:DAYS],
+            "alerts": alerts[:2], "map": radar(place, settings, now)}
+
+
+def map_address(base, layers, box, scale, **more):
+    return base + "?" + urllib.parse.urlencode({
+        "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap", "LAYERS": layers, "STYLES": "", "CRS": "EPSG:3857", "BBOX": box,
+        "WIDTH": 640 * scale, "HEIGHT": 352 * scale, "FORMAT": "image/png", "TRANSPARENT": "true", **more})
+
+
+def radar(place, settings, now):
+    """The addresses of the radar around a place, of the same area's county and state lines at two sizes and, with a Maps key, of
+    an Apple Maps picture under them. The radar's changes every 5 minutes, as the radar does, so a kept one is not shown again."""
+    if not RADAR_ZONES.fullmatch(place["timezone"]):
+        return {}
+    latitude = math.radians(place["latitude"])
+    x, y = math.radians(place["longitude"]) * EARTH, math.log(math.tan(math.pi / 4 + latitude / 2)) * EARTH
+    width = RADAR_KM * 1000 / math.cos(latitude)
+    height = width * 352 / 640
+    box = ",".join(f"{value:.0f}" for value in (x - width, y - height, x + width, y + height))
+    found = {"radar": map_address(RADAR, "conus_bref_qcd", box, 3, updated=int(now.timestamp()) // 300 * 300),
+             "lines": map_address(LINES, "11,13", box, 1), "lines_large": map_address(LINES, "11,13", box, 3),
+             "time": clock(now.astimezone(ZoneInfo(place["timezone"])))}
+    if settings.get("maps_key_id"):
+        north, south = (2 * math.atan(math.exp(side / EARTH)) - math.pi / 2 for side in (y + height, y - height))
+        query = urllib.parse.urlencode({
+            "center": f"{place['latitude']:.4f},{place['longitude']:.4f}", "size": "640x352", "scale": 3, "t": "mutedStandard",
+            "spn": f"{math.degrees(north - south):.4f},{math.degrees(2 * width / EARTH):.4f}", "poi": 0, "lang": "en-US"})
+        path = f"/api/v1/snapshot?{query}&teamId={settings['team_id']}&keyId={settings['maps_key_id']}"
+        found["map"] = f"{SNAPSHOT}{path}&signature={es256(settings.get('maps_key_file') or settings['key_file'], path)}"
+    return found
+
+
+def payload(settings, answers, now):
+    """What the plugin gets: the places WeatherKit answered for (answers: by the place's name)."""
+    places = [place for place in settings["places"][:PLACES] if place["name"] in answers]
+    metric = settings.get("units") == "metric"
+    return {"places": [place_data(place, answers[place["name"]], settings, now) for place in places],
+            "units": "C" if metric else "F", "speed": "km/h" if metric else "mph",
+            "updated": clock(now.astimezone(ZoneInfo(places[0]["timezone"]))),
+            "source": "Apple Weather", "credit": "Apple Weather · weatherkit.apple.com/legal-attribution.html"}
+
+
+def reason(error):
+    """An error without the address asked for: a webhook's is a secret."""
+    return f"HTTP {error.code}" if isinstance(error, urllib.error.HTTPError) else type(error).__name__
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("settings", type=Path)
+    parser.add_argument("--dry-run", action="store_true", help="print what would be sent, without sending it")
+    arguments = parser.parse_args()
+    settings = json.loads(arguments.settings.read_text(encoding="utf-8"))
+    now, failed, answers = datetime.now(timezone.utc), False, {}
+    sign_in = token(settings, now)
+    for place in settings["places"][:PLACES]:
+        try:
+            answers[place["name"]] = fetch(place, sign_in, now)
+        except (OSError, ValueError) as error:
+            failed = True
+            print(f"WeatherKit did not answer for {place['name']}: {reason(error)}", file=sys.stderr)
+    if not answers:
+        return 1
+    data = payload(settings, answers, now)
+    if arguments.dry_run:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+        return int(failed)
+    body = json.dumps({"merge_variables": data}).encode()
+    for number, address in enumerate(settings["webhooks"], 1):
+        try:
+            request = urllib.request.Request(address, data=body, headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(request, timeout=20):
+                print(f"Sent {len(answers)} places to plugin {number}")
+        except (OSError, ValueError) as error:
+            failed = True
+            print(f"Not sent to plugin {number}: {reason(error)}", file=sys.stderr)
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

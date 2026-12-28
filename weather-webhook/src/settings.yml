@@ -1,0 +1,31 @@
+---
+# LaraPaper updates the plugin with this id when a newer version is imported, keeping its settings: never change it.
+id: 01a2ba3e-681d-7f59-8de4-258760a4e4e1
+strategy: webhook
+no_screen_padding: 'no'
+dark_mode: 'no'
+static_data: ''
+polling_verb: get
+polling_url: ''
+polling_headers: ''
+polling_body: ''
+framework_version: 3.4.7
+serverless_language: ''
+refresh_interval_floor: '5'
+oauth_enabled: 'false'
+oauth_pkce_enabled: 'no'
+name: Weather (WeatherKit)
+description: Apple's WeatherKit forecast, sent to this plugin by weatherkit_sender.py
+refresh_interval: 15
+custom_fields:
+- keyname: about
+  field_type: author_bio
+  name: About
+  description: The Weather plugin with Apple's WeatherKit as its source. It fetches nothing itself; weatherkit_sender.py, from
+    the plugin's page on GitHub, sends the weather to the webhook address LaraPaper shows here. It needs an Apple Developer
+    membership. Without one, use the Weather plugin, which gets its own data.
+- keyname: place
+  field_type: string
+  name: Place
+  description: The place to show, by its name in the sender's settings. Blank, or a name that was not sent, shows the first.
+  optional: true

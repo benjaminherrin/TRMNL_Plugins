@@ -1,0 +1,526 @@
+{%- comment -%}
+Weather: up to 4 places. transform.js makes this data from Open-Meteo and the National Weather Service; for the webhook plugin
+weather-webhook/weatherkit_sender.py sends the same from Apple's WeatherKit. Variables: places, units (F or C), speed (the
+wind's unit), updated (the time), source (the title bar's credit), credit (the Frame's longer one), problem (why there are no
+places). Each place: name, temp, feels, cond (a word), icon, wind, humidity, uv, hi, lo, hours [{h, t: temperature, f:
+feels-like, p: chance of rain, a: its amount, 0.04" or 1.2 mm, i: icon}], days [{d, hi, lo, p, i, c: a word}], alerts [{text,
+severity}] and map (radar, lines, lines_large: the addresses of the radar and of the same area's county and state lines; map:
+an Apple Maps picture under them, if any; time), empty where there is no radar. The first place is the one shown, or the one
+named in the webhook plugin's Place setting; the others are listed in the half vertical view.
+{%- endcomment -%}
+{%- assign has_data = false -%}
+{%- if places and places.size > 0 -%}{%- assign has_data = true -%}{%- endif -%}
+{%- assign main = places | first -%}
+{%- assign wx_pick = trmnl.plugin_settings.custom_fields_values.place | default: "" | strip | downcase -%}
+{%- if wx_pick != "" -%}
+  {%- for place in places -%}
+    {%- assign wx_name = place.name | strip | downcase -%}
+    {%- if wx_name == wx_pick -%}{%- assign main = place -%}{%- break -%}{%- endif -%}
+  {%- endfor -%}
+{%- endif -%}
+{%- comment -%} The others: every place but the main one, the first 3 (other_places skips main by name). {%- endcomment -%}
+{%- assign others = places | slice: 0, 4 -%}
+{%- assign deg = "°" -%}
+{%- comment -%} Feels-like is the big figure everywhere, the actual temperature the smaller one. {%- endcomment -%}
+{%- capture main_details -%}{% if main.wind != nil %}Wind {{ main.wind }} {{ speed }}{% endif %}{% if main.humidity != nil %} · humidity {{ main.humidity }}%{% endif %}{% if main.uv != nil %} · UV {{ main.uv }}{% endif %}{%- endcapture -%}
+
+{%- capture no_data -%}
+<div class="layout layout--col layout--center gap--small" style="width: 100%; max-width: 100%; box-sizing: border-box; padding: 0 24px;">
+  <span class="title title--large text--center">Waiting for the weather</span>
+  <span class="label label--large label--gray 1bit:text--black text--center">{{ problem | default: "The first forecast has not arrived yet." }}</span>
+</div>
+{%- endcapture -%}
+
+{% template title_bar %}
+<div class="title_bar">
+  <span class="title">Weather</span>
+  <span class="instance">{{ source }}{% if updated %} · {{ updated }}{% endif %}</span>
+</div>
+{% endtemplate %}
+
+{%- comment -%} A weather icon (name: sun, moon, partly, partly-night, cloud, fog, wind, rain, storm, snow, sleet), black
+lines on white; on the TRMNL Frame the sun is yellow and rain and snow blue (full.liquid's .screen--frame rules). {%- endcomment -%}
+{% template icon %}
+<svg class="wx-icon {{ classes }}" viewBox="0 0 100 100" role="img" aria-label="{{ name }}">
+  {%- case name -%}
+  {%- when "sun" -%}
+  <circle class="wx-sun" cx="50" cy="50" r="20" fill="#fff" stroke="#000" stroke-width="6"/>
+  <path d="M50 8v12M50 80v12M8 50h12M80 50h12M20 20l9 9M71 71l9 9M80 20l-9 9M29 71l-9 9" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+  {%- when "moon" -%}
+  <path d="M62 14a36 36 0 1 0 24 52a30 30 0 0 1-24-52z" fill="#fff" stroke="#000" stroke-width="6" stroke-linejoin="round"/>
+  {%- when "partly", "partly-night" -%}
+  {%- if name == "partly" -%}
+  <circle class="wx-sun" cx="36" cy="36" r="16" fill="#fff" stroke="#000" stroke-width="6"/>
+  <path d="M36 6v8M6 36h8M15 15l6 6M57 15l-6 6" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+  {%- else -%}
+  <path d="M44 12a26 26 0 1 0 16 40a22 22 0 0 1-16-40z" fill="#fff" stroke="#000" stroke-width="6" stroke-linejoin="round"/>
+  {%- endif -%}
+  <path d="M30 84h46a16 16 0 0 0 0-32a22 22 0 0 0-42-4a16 16 0 0 0-4 36z" fill="#fff" stroke="#000" stroke-width="6" stroke-linejoin="round"/>
+  {%- when "fog" -%}
+  <path d="M26 56h50a14 14 0 0 0 0-28a20 20 0 0 0-38-4a14 14 0 0 0-12 32z" fill="#fff" stroke="#000" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M14 72h72M22 86h56" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+  {%- when "wind" -%}
+  <path d="M10 38h56a12 12 0 1 0-12-12M10 56h72a12 12 0 1 1-12 12M10 74h40" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+  {%- else -%}
+  <path d="M24 64h54a16 16 0 0 0 0-32a24 24 0 0 0-46-4a16 16 0 0 0-8 36z" fill="#fff" stroke="#000" stroke-width="6" stroke-linejoin="round"/>
+  {%- case name -%}
+  {%- when "rain" -%}
+  <path class="wx-rain" d="M34 74l-6 14M52 74l-6 14M70 74l-6 14" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+  {%- when "storm" -%}
+  <path class="wx-bolt" d="M54 66l-14 18h12l-6 14l18-22h-12l6-10z" fill="#000" stroke="#000" stroke-width="3" stroke-linejoin="round"/>
+  {%- when "snow" -%}
+  <path class="wx-rain" d="M32 76v12M26 82h12M52 76v12M46 82h12M72 76v12M66 82h12" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+  {%- when "sleet" -%}
+  <path class="wx-rain" d="M32 74l-5 12M60 74l-5 12M46 80v10M40 85h12M74 80v10M68 85h12" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+  {%- endcase -%}
+  {%- endcase -%}
+</svg>
+{% endtemplate %}
+
+{%- comment -%} The main place's radar (NOAA's mosaic, the contiguous United States only) on the OG and X: dithered to the
+screen's grays, the county and state lines over it, a ring at the place, the radar's time. {%- endcomment -%}
+{% template radar %}
+{%- if main.map.radar -%}
+<style>
+  .wr { display: none; }
+  .screen--lg .wr { position: relative; display: block; min-height: 0; overflow: hidden; box-sizing: border-box;
+    border: 3px solid #000; border-radius: 22px; background: #fff; }
+  .screen--frame .wr { display: none; }
+  /* The OG (LaraPaper's og_png and ogv2 pages): the radar in the top left corner of the full and half views, smaller: a thinner outline, ring and caption. */
+  :is(.screen--og_png, .screen--ogv2) .wr { position: relative; display: block; min-height: 0; overflow: hidden; box-sizing: border-box;
+    border: 2px solid #000; border-radius: 10px; background: #fff; }
+  :is(.screen--og_png, .screen--ogv2) .wr-pin { width: 12px; height: 12px; margin: -6px 0 0 -6px; border-width: 3px; }
+  :is(.screen--og_png, .screen--ogv2) .wr-cap { padding: 0 6px 1px; border-bottom-right-radius: 8px; font-size: 11px !important; line-height: 1.3 !important; }
+  .wr img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  /* Apple's muted map in gray with its contrast raised, so roads and coasts survive the screens' few grays; the county and
+     state lines in solid black (brightness(0) turns every line pixel black, the ground stays transparent). */
+  .wr .wr-apple { filter: grayscale(1) contrast(2.2) brightness(1.08); }
+  .wr .wr-lines { filter: brightness(0); }
+  .wr-pin { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; box-sizing: border-box;
+    border: 5px solid #000; border-radius: 50%; background: #fff; }
+  .wr-cap { position: absolute; left: 0; top: 0; padding: 4px 14px 6px; background: #fff; border-bottom-right-radius: 14px; white-space: nowrap; }
+</style>
+<div class="wr {{ classes }}">
+  {%- if main.map.map %}<img class="image-dither wr-apple" src="{{ main.map.map }}" alt="Map around {{ main.name }}">{% endif %}
+  <img class="image-dither" src="{{ main.map.radar }}" alt="Radar around {{ main.name }}">
+  <img class="wr-lines" src="{{ main.map.lines }}" alt="">
+  <span class="wr-pin"></span>
+  <span class="wr-cap label label--base">Radar · {{ main.map.time }}</span>
+</div>
+{%- endif -%}
+{% endtemplate %}
+
+
+{%- comment -%} The half and quadrant views' parts, in the full
+view's manner: Now outlined (the hero), the other parts plain under a rule. Now: the place and the day's high and low,
+the icon and the feels-like temperature, the condition and the actual temperature, any alert as a black pill (pill:
+false leaves it to the view). The next
+hours: every step-th hour of the next twelve, its time, icon, feels-like temperature and chance of rain. The week: a
+row per day, its name, icon, high and low and chance of rain. {%- endcomment -%}
+{% template sv_style %}
+<style>
+  .sv-now { box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 10px;
+    border: 2px solid #000; border-radius: 12px; flex: none; }
+  .screen--lg .sv-now { gap: 4px; padding: 12px 18px 10px; border-width: 3px; border-radius: 22px; }
+  .sv-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; white-space: nowrap; }
+  .sv-head > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .sv-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .screen--lg .sv-main { gap: 18px; }
+  .sv-main .wx-icon { width: 44px; height: 44px; flex: none; }
+  .screen--lg .sv-main .wx-icon { width: 80px; height: 80px; }
+  .sv-cond { display: flex; flex-direction: column; min-width: 0; flex: 1 1 0; white-space: nowrap; }
+  .sv-cond > * { overflow: hidden; text-overflow: ellipsis; }
+  .sv-pill { display: block; align-self: flex-start; max-width: 100%; box-sizing: border-box; padding: 1px 8px; border-radius: 999px;
+    background: #000; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen--lg .sv-pill { padding: 2px 14px; }
+  .sv-part { box-sizing: border-box; min-width: 0; border-top: 2px solid #000; padding-top: 4px; flex: none; }
+  .screen--lg .sv-part { border-top-width: 3px; padding-top: 8px; }
+  .sv-hours { display: flex; }
+  .sv-hour { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; white-space: nowrap; }
+  .sv-hour .wx-icon { width: 24px; height: 24px; }
+  .screen--lg .sv-hour .wx-icon { width: 40px; height: 40px; }
+  .sv-days { display: flex; flex-direction: column; gap: 2px; }
+  .screen--lg .sv-days { gap: 4px; }
+  .sv-day { display: grid; grid-template-columns: 4.5em auto minmax(0, 1fr) 3.2em; align-items: center; gap: 12px; white-space: nowrap; }
+  .screen--lg .sv-day { gap: 18px; }
+  .sv-day .wx-icon { width: 20px; height: 20px; }
+  .screen--lg .sv-day .wx-icon { width: 32px; height: 32px; }
+  .sv-day > :nth-child(4) { text-align: right; }
+  /* The other places: the name wider than a day's, the condition (or an alert) cut short. */
+  .sv-others .sv-day { grid-template-columns: minmax(0, 7em) auto minmax(0, 1fr) 3.2em; }
+  .sv-others .sv-day > * { overflow: hidden; text-overflow: ellipsis; }
+  .sv-others .sv-pill { justify-self: start; }
+</style>
+{% endtemplate %}
+
+{% template now_box %}
+<div class="sv-now{% if main.alerts.size > 0 %} sv-now--alert{% endif %}">
+  <div class="sv-head">
+    <span class="title title--small lg:title--base">{{ main.name }}</span>
+    <span class="label label--small lg:label--base value--tnums">H {{ main.hi }}{{ deg }} · L {{ main.lo }}{{ deg }}</span>
+  </div>
+  <div class="sv-main">
+    {% render 'icon', name: main.icon, classes: "" %}
+    <span class="value value--xlarge lg:value--xxlarge value--tnums">{{ main.feels }}{{ deg }}</span>
+    <div class="sv-cond">
+      <span class="title title--small lg:title--medium">{{ main.cond }}</span>
+      <span class="label label--small lg:label--base value--tnums">Feels like · {{ main.temp }}{{ deg }} actual</span>
+    </div>
+  </div>
+  {% unless pill == false %}{% for alert in main.alerts limit: 1 %}<span class="sv-pill label label--small lg:label--base">{{ alert.text }}</span>{% endfor %}{% endunless %}
+</div>
+{% endtemplate %}
+
+{% template hour_strip %}
+<div class="sv-part sv-hours">
+  {%- for hour in main.hours limit: 12 -%}{%- assign skip = forloop.index0 | modulo: step -%}{%- if skip == 0 -%}
+  <div class="sv-hour">
+    <span class="label label--small lg:label--base label--gray 1bit:text--black">{{ hour.h }}</span>
+    {% render 'icon', name: hour.i, classes: "" %}
+    <span class="label label--base lg:label--large text--bold value--tnums">{{ hour.f }}{{ deg }}</span>
+    <span class="label label--small lg:label--base value--tnums">{% if hour.p > 0 %}{{ hour.p }}%{% else %}Dry{% endif %}</span>
+  </div>
+  {%- endif -%}{%- endfor -%}
+</div>
+{% endtemplate %}
+
+{% template day_list %}
+<div class="sv-part sv-days">
+  {%- for day in main.days limit: 7 -%}
+  <div class="sv-day">
+    <span class="label label--small lg:label--base text--bold">{{ day.d }}</span>
+    {% render 'icon', name: day.i, classes: "" %}
+    <span class="label label--small lg:label--base value--tnums"><b>{{ day.hi }}{{ deg }}</b>&nbsp;/&nbsp;{{ day.lo }}{{ deg }}</span>
+    <span class="label label--small lg:label--base value--tnums">{% if day.p > 0 %}{{ day.p }}%{% else %}Dry{% endif %}</span>
+  </div>
+  {%- endfor -%}
+</div>
+{% endtemplate %}
+
+{% template other_places %}
+{%- if others.size > 1 -%}
+<div class="sv-part sv-days sv-others">
+  {%- assign shown = 0 -%}
+  {%- for place in others -%}
+  {%- if place.name == main_name or shown == 3 -%}{%- continue -%}{%- endif -%}
+  {%- assign shown = shown | plus: 1 -%}
+  {%- assign alert = place.alerts | first -%}
+  <div class="sv-day">
+    <span class="label label--small lg:label--base text--bold">{{ place.name }}</span>
+    {% render 'icon', name: place.icon, classes: "" %}
+    <span class="{% if alert %}sv-pill label label--small{% else %}label label--small lg:label--base{% endif %}">{% if alert %}{{ alert.text }}{% else %}{{ place.cond }}{% endif %}</span>
+    <span class="label label--small lg:label--base text--bold value--tnums">{{ place.feels }}{{ deg }}</span>
+  </div>
+  {%- endfor -%}
+</div>
+{%- endif -%}
+{% endtemplate %}
+{%- comment -%}
+The X under LaraPaper: TRMNL's own servers mark the X's screen `screen--lg`, which the X rules here and the framework's
+`lg:` classes need; LaraPaper marks it only `screen--v2`. This adds the class on the X when its scale is regular or
+smaller (set in LaraPaper's device settings), as TRMNL draws it; at LaraPaper's default (xxlarge) the text is already
+larger and the X rules would overflow, so nothing changes there. The same in every plugin's shared.liquid.
+{%- endcomment -%}
+<script data-lp-lg-shim>(function () { var s = (document.currentScript && document.currentScript.closest('.screen')) || document.querySelector('.screen');
+  if (s && s.classList.contains('screen--v2') && !/\bscreen--scale-(large|xlarge|xxlarge)\b/.test(s.className)) s.classList.add('screen--lg'); })();</script>
+{%- comment -%} The full layout, shown by full.liquid and by the Frame's split views. {%- endcomment -%}
+{%- capture lp_full -%}
+{% if has_data == false %}
+  {{ no_data | replace: 'class="layout ', 'class="layout tf-standard ' }}
+{% else %}
+{%- comment -%}
+TRMNL OG (800 by 480) and X (screen--lg): Now (outlined: the main place's feels-like temperature and icon, beside
+them "Feels like", the actual temperature and the condition, one under another, the day's high and low, wind, humidity and UV, any alert as a black pill); the main
+place's radar beside it, at the top right as on the Frame, when there is radar data; then the next 12 hours (the feels-like temperature as a line, labelled every other hour, over the chance of
+rain as bars, each rainy hour's amount under its bar) and the next 7 days (each day's low to high as a bar on the week's
+own scale, as Apple Weather draws it, and its chance of rain). Flexible: the view fills its height (on the X less a fixed
+margin), the next hours' chart taking what is left. Only Now and the radar are outlined; the other sections are plain under a rule
+(not everything a tile). The Frame hides this view and draws its own below.
+{%- endcomment -%}
+{%- assign hours = main.hours -%}
+{%- assign low = 999 -%}{%- assign high = -999 -%}
+{%- for hour in hours limit: 12 -%}{%- if hour.f < low -%}{%- assign low = hour.f -%}{%- endif -%}{%- if hour.f > high -%}{%- assign high = hour.f -%}{%- endif -%}{%- endfor -%}
+{%- assign spread = high | minus: low -%}{%- if spread < 6 -%}{%- assign spread = 6 -%}{%- endif -%}
+{%- assign count = hours.size -%}{%- if count > 12 -%}{%- assign count = 12 -%}{%- endif -%}
+{%- assign wlow = 999 -%}{%- assign whigh = -999 -%}
+{%- for day in main.days limit: 7 -%}{%- if day.lo < wlow -%}{%- assign wlow = day.lo -%}{%- endif -%}{%- if day.hi > whigh -%}{%- assign whigh = day.hi -%}{%- endif -%}{%- endfor -%}
+{%- assign wspread = whigh | minus: wlow -%}{%- if wspread < 1 -%}{%- assign wspread = 1 -%}{%- endif -%}
+<style>
+  /* The OG fills its height less the layout's top padding and the 4 px under the last row (the margin for TRMNL's taller
+     fonts no longer applies: the check runs in LaraPaper); the X keeps its old margin for now. */
+  .ws-grid { display: flex; flex-direction: column; gap: 8px; width: 100%; height: calc(100% - 12px); }
+  .screen--lg .ws-grid { gap: 16px; height: calc(100% - 72px); }
+  .ws-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: inherit; flex: none; }
+  .ws-left { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 16px; }
+  .screen--lg .ws-left { gap: 16px 32px; }
+  /* The X with radar: Now beside the radar, as tall as Now (in portrait, the radar under Now). */
+  .screen--lg .ws-top--radar { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-areas: "now radar"; }
+  .screen--lg .ws-top--radar .ws-left { display: contents; }
+  .screen--lg .ws-top--radar .ws-now { grid-area: now; }
+  .screen--lg .ws-top--radar .wr { grid-area: radar; }
+  /* Beside the radar, Now is compact: a smaller icon and temperature with the condition beside them. */
+  .screen--lg .ws-top--radar .ws-main { gap: 4px 16px; }
+  .screen--lg .ws-top--radar .ws-main .wx-icon { width: 72px; height: 72px; }
+  .screen--lg .ws-top--radar .ws-temp .value { font-size: 88px; line-height: 1; }
+  .screen--lg .ws-top--radar .ws-cond .title { font-size: 26px; }
+  .screen--lg .ws-top--radar .ws-stats { gap: 0 20px; }
+  /* The OG with radar: Now, then the radar in the top right corner (where the Frame has it). */
+  :is(.screen--og_png, .screen--ogv2) .ws-top--radar { grid-template-columns: minmax(0, 2.2fr) minmax(0, 0.8fr); grid-template-areas: "left radar"; }
+  :is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-left { grid-area: left; }
+  :is(.screen--og_png, .screen--ogv2) .ws-top--radar .wr { grid-area: radar; }
+  /* Beside the radar Now keeps one line: the condition beside the temperature, cut short with an ellipsis when long,
+     and wind, humidity, UV and rain today at the right, fixed, so they never run into the condition (they did when
+     the other places shared the row). */
+  :is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-main { flex-wrap: nowrap; }
+  :is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-cond { flex: 1 1 0; min-width: 0; }
+  :is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-cond > span:not(.ws-pill) { overflow: hidden; text-overflow: ellipsis; }
+  :is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-stats { flex: none; gap: 2px 14px; }
+  /* The OG in portrait has no room beside Now: the radar goes under it, and wind, humidity, UV and rain under the temperature. */
+  .screen--portrait:is(.screen--og_png, .screen--ogv2) .ws-top--radar { grid-template-columns: minmax(0, 1fr); grid-template-areas: "left" "radar"; }
+  .screen--portrait:is(.screen--og_png, .screen--ogv2) .ws-top--radar .wr { height: 180px; }
+  .screen--portrait:is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-main { flex-wrap: wrap; }
+  .screen--portrait:is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-stats { flex-basis: 100%; margin-left: 0; grid-template-columns: repeat(4, auto); justify-content: space-between; }
+  .screen--lg.screen--portrait .ws-top--radar { grid-template-columns: minmax(0, 1fr); grid-template-areas: "now" "radar"; }
+  .screen--lg.screen--portrait .ws-top--radar .wr { height: 240px; }
+  .ws-card { box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding-top: 4px;
+    border-top: 2px solid #000; }
+  .screen--lg .ws-card { gap: 6px; padding-top: 10px; border-top-width: 3px; }
+  .ws-now { padding: 6px 10px; border: 2px solid #000; border-radius: 12px; }
+  .screen--lg .ws-now { padding: 14px 20px 12px; border: 3px solid #000; border-radius: 22px; }
+  .ws-hours { flex: 1 1 auto; min-height: 0; }
+  .ws-week { flex: none; }
+  .ws-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; white-space: nowrap; }
+  .ws-main { display: flex; align-items: center; gap: 12px; }
+  .screen--lg .ws-main { gap: 24px; }
+  .ws-main .wx-icon { width: 64px; height: 64px; flex: none; }
+  .screen--lg .ws-main .wx-icon { width: 112px; height: 112px; }
+  .ws-temp { display: flex; flex-direction: column; }
+  .ws-cond { display: flex; flex-direction: column; gap: 2px; min-width: 0; white-space: nowrap; }
+  .ws-stats { margin-left: auto; display: grid; grid-template-columns: auto auto; gap: 2px 18px; white-space: nowrap; }
+  /* The X has the height: its stats are a row of four under the temperature, not a block beside it. */
+  .screen--lg .ws-main { flex-wrap: wrap; row-gap: 10px; }
+  .screen--lg .ws-stats { flex-basis: 100%; margin-left: 0; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 0 36px; }
+  .ws-cond { flex: 1 1 auto; }
+  /* On the X a long condition stays beside the temperature, cut short, rather than wrapping to a line of its own that
+     made Now taller and ran the next hours' chart into the week. */
+  .screen--lg .ws-cond { flex-basis: 0; }
+  .ws-stats > div { display: flex; flex-direction: column; }
+  /* An alert takes two lines at most: its last word tells a watch from a warning. */
+  .ws-pill { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal;
+    align-self: flex-start; max-width: 100%; box-sizing: border-box; padding: 1px 8px; border-radius: 9px; background: #000; color: #fff; }
+  .screen--lg .ws-pill { padding: 2px 14px; border-radius: 16px; }
+  /* The next hours: twelve slots; the line's points and labels sit in their slot's middle. */
+  .ws-chart { position: relative; flex: 1 1 auto; min-height: 32px; margin-top: 14px; }
+  .screen--lg .ws-chart { min-height: 52px; margin-top: 30px; }
+  .ws-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .ws-chart > i { position: absolute; display: block; }
+  .ws-pt { width: 8px; height: 8px; margin: 0 0 -4px -4px; border-radius: 50%; background: #000; }
+  .screen--lg .ws-pt { width: 14px; height: 14px; margin: 0 0 -7px -7px; }
+  .ws-ptl { position: absolute; transform: translate(-50%, -4px); white-space: nowrap; }
+  .screen--lg .ws-ptl { transform: translate(-50%, -8px); }
+  .ws-bars { display: flex; height: 16px; border-bottom: 2px solid #000; }
+  .screen--lg .ws-bars { height: 36px; border-bottom-width: 3px; }
+  .ws-bars > div { flex: 1; position: relative; }
+  .ws-bars i { position: absolute; bottom: 0; left: 18%; right: 18%; display: block;
+    background: repeating-conic-gradient(#000 0 25%, #fff 0 50%) 0 0 / 2px 2px; }
+  .ws-slots { display: flex; flex: none; }
+  .ws-bars { flex: none; }
+  .ws-slots > span { flex: 1 1 0; width: 0; min-width: 0; padding: 0; margin: 0; display: flex; justify-content: center; white-space: nowrap; }
+  .ws-amounts > span { font-size: 9px; }
+  .screen--lg .ws-amounts > span { font-size: 16px; }
+  /* The week: per day its name, icon, high, a bar from its low to its high on the week's scale, its low, and rain. */
+  .ws-days { display: flex; }
+  .ws-day { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+  .screen--lg .ws-day { gap: 4px; }
+  .ws-day .wx-icon { width: 22px; height: 22px; }
+  .screen--lg .ws-day .wx-icon { width: 44px; height: 44px; }
+  .ws-dayhead { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .screen--lg .ws-dayhead { gap: 8px; }
+  .ws-dayrow { display: flex; align-items: stretch; gap: 6px; }
+  .screen--lg .ws-dayrow { gap: 12px; }
+  .ws-hilo { display: flex; flex-direction: column; justify-content: space-between; }
+  .ws-range { position: relative; width: 8px; }
+  .screen--lg .ws-range { width: 14px; }
+  .ws-range > i { position: absolute; left: 0; right: 0; display: block; border-radius: 999px; background: #000; min-height: 4px; }
+  .ws-track { position: absolute; left: 45%; right: 45%; top: 0; bottom: 0; background: #000; opacity: 0.25; }
+  .screen--1bit .ws-track { opacity: 1; background: repeating-linear-gradient(#000 0 1px, transparent 1px 4px); }
+  .screen--4bit .ws-bars i, .screen--2bit .ws-bars i { background: #8c8c8c; }
+  /* Flexible (the X only): the view reads its own box, a whole screen or a section of a remix, where TRMNL draws it at
+     full size and cuts off what does not fit. In a short or narrow box with radar data, the radar takes the room the
+     next hours' chart had: Now beside the radar (or above it in a narrow box), then the week. Without radar, a short box
+     drops the rain amounts and Now's stats first. The rules carry .screen--lg .ws-layout to outrank the X's own. */
+  .screen--lg .ws-layout { container-type: size; container-name: ws; }
+  @container ws (max-height: 760px) {
+    .screen--lg .ws-layout .ws-grid--radar .ws-amounts { display: none; }
+  }
+  @container ws (max-height: 640px) {
+    .screen--lg .ws-layout .ws-amounts { display: none; }
+  }
+  /* A section of a remix (a short or narrow box): today's next hours stay and the week
+     goes; Now shrinks to its head, icon, temperature and condition; with radar data the radar shares the height with
+     the next hours beside Now (under it in a narrow section). */
+  @container ws (max-height: 520px) or ((max-width: 760px) and (max-height: 860px)) {
+    .screen--lg .ws-layout .ws-week, .screen--lg .ws-layout .ws-stats, .screen--lg .ws-layout .ws-amounts,
+    .screen--lg .ws-layout .ws-hours > .ws-head { display: none; }
+    .screen--lg .ws-layout .ws-now { padding: 10px 18px; gap: 2px; }
+    .screen--lg .ws-layout .ws-main { gap: 0 16px; }
+    .screen--lg .ws-layout .ws-main .wx-icon { width: 72px; height: 72px; }
+    .screen--lg .ws-layout .ws-temp .value { font-size: 88px; line-height: 1; }
+    .screen--lg .ws-layout .ws-cond .title { font-size: 26px; }
+    .screen--lg .ws-layout .ws-chart { min-height: 36px; margin-top: 26px; }
+    .screen--lg .ws-layout .ws-bars { height: 24px; }
+    .screen--lg .ws-layout .ws-grid--radar .ws-top { flex: 1 1 0; min-height: min-content; grid-template-rows: minmax(min-content, 1fr); }
+    .screen--lg .ws-layout .ws-grid--radar .ws-hours { flex: 1 1 0; }
+  }
+  @container ws (max-width: 760px) and (max-height: 860px) {
+    .screen--lg .ws-layout .ws-main { flex-wrap: wrap; }
+    .screen--lg .ws-layout .ws-cond { flex-basis: 100%; }
+  }
+  @container ws (max-width: 600px) {
+    .screen--lg .ws-layout .ws-grid--radar .ws-top { grid-template-columns: minmax(0, 1fr); grid-template-areas: "now" "radar";
+      grid-template-rows: auto minmax(0, 1fr); }
+    .screen--lg .ws-layout .ws-main { flex-wrap: nowrap; }
+    .screen--lg .ws-layout .ws-cond { flex-basis: auto; }
+    .screen--lg .ws-layout .ws-hours .ws-ptl:nth-of-type(2n) { display: none; }
+  }
+  /* A half-height section: Now beside today's next hours (above them in a narrow one); no room for the radar. */
+  @container ws (max-height: 400px) {
+    .screen--lg .ws-layout .ws-grid { flex-direction: row; }
+    .screen--lg .ws-layout .ws-top { flex: 0 0 38%; grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: auto !important; }
+    .screen--lg .ws-layout .ws-top .wr { display: none; }
+    .screen--lg .ws-layout .ws-hours { flex: 1 1 auto; border-top: 0; padding-top: 0; }
+    .screen--lg .ws-layout .ws-main { flex-wrap: wrap; }
+    .screen--lg .ws-layout .ws-cond { flex-basis: 100%; }
+    .screen--lg .ws-layout .ws-now > .ws-head, .screen--lg .ws-layout .ws-cond > :not(.title):not(.ws-pill) { display: none; }
+  }
+  @container ws (max-height: 400px) and (max-width: 700px) {
+    .screen--lg .ws-layout .ws-grid { flex-direction: column; gap: 8px; }
+    .screen--lg .ws-layout .ws-top { flex: none; }
+    .screen--lg .ws-layout .ws-now > .ws-head, .screen--lg .ws-layout .ws-cond > :not(.title):not(.ws-pill) { display: none; }
+    .screen--lg .ws-layout .ws-main { flex-wrap: nowrap; }
+    .screen--lg .ws-layout .ws-cond { flex-basis: auto; min-width: 0; }
+    .screen--lg .ws-layout .ws-hours > .ws-head { display: none; }
+    /* A long condition takes two lines at most beside the temperature (four squeezed the next hours). */
+    .screen--lg .ws-layout .ws-cond > .title { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2 !important;
+      overflow: hidden !important; white-space: normal !important; line-height: 1.25 !important; }
+  }
+  /* An alert stays in every section (the feels-like line goes first), cut short to its column. */
+  @container ws (max-height: 400px) {
+    .screen--lg .ws-layout .ws-pill { display: block !important; max-width: 100%; box-sizing: border-box;
+      overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important;
+      -webkit-line-clamp: none !important; }
+  }
+  {% if trmnl.device.model == 'frame' %}
+  /* The Frame's split views, and its full view without a radar: its colors, as grays are lost there. */
+  .wx-sun, .wx-bolt { fill: #ff0; }
+  .wx-rain { stroke: #00f; }
+  .screen--4bit .ws-bars i { background: #00f; }
+  .ws-pill { background: #f00; }
+  {% endif %}
+</style>
+<div class="layout tf-standard ws-layout layout--col layout--top layout--stretch-x px--2 pt--1 lg:px--4 lg:pt--2">
+<div class="ws-grid{% if main.map.radar %} ws-grid--radar{% endif %}">
+  <div class="ws-top{% if main.map.radar %} ws-top--radar{% endif %}">
+  <div class="ws-left">
+  <div class="ws-card ws-now">
+    <div class="ws-head">
+      <span class="title title--small lg:title--base">{{ main.name }}</span>
+      <span class="label label--small lg:label--base value--tnums">H {{ main.hi }}{{ deg }} · L {{ main.lo }}{{ deg }}</span>
+    </div>
+    <div class="ws-main">
+      {% render 'icon', name: main.icon, classes: "" %}
+      <div class="ws-temp">
+        <span class="value value--xlarge lg:value--xxlarge value--tnums">{{ main.feels }}{{ deg }}</span>
+      </div>
+      <div class="ws-cond">
+        {%- comment -%} Feels like, the actual temperature, then the condition. {%- endcomment -%}
+        <span class="label label--small lg:label--base">Feels like</span>
+        <span class="label label--small lg:label--base value--tnums">{{ main.temp }}{{ deg }} actual</span>
+        <span class="title title--small lg:title--large" data-clamp="1">{{ main.cond }}</span>
+        {% for alert in main.alerts limit: 1 %}<span class="ws-pill label label--small lg:label--base">{{ alert.text }}</span>{% endfor %}
+      </div>
+      <div class="ws-stats value--tnums">
+        {% if main.wind != nil %}<div><span class="label label--small lg:label--base">Wind</span><span class="label label--small lg:label--large text--bold">{{ main.wind }} {{ speed }}</span></div>{% endif %}
+        {% if main.humidity != nil %}<div><span class="label label--small lg:label--base">Humidity</span><span class="label label--small lg:label--large text--bold">{{ main.humidity }}%</span></div>{% endif %}
+        {% if main.uv != nil %}<div><span class="label label--small lg:label--base">UV</span><span class="label label--small lg:label--large text--bold">{{ main.uv }}</span></div>{% endif %}
+        {% assign today = main.days | first %}{% if today %}<div><span class="label label--small lg:label--base">Rain today</span><span class="label label--small lg:label--large text--bold">{{ today.p }}%</span></div>{% endif %}
+      </div>
+    </div>
+  </div>
+  </div>
+  {% render 'radar', main: main, classes: "" %}
+  </div>
+  {% if count > 1 %}
+  <div class="ws-card ws-hours">
+    <div class="ws-head">
+      <span class="title title--small lg:title--base">Next 12 hours</span>
+      <span class="label label--small lg:label--base">Feels like · chance of rain</span>
+    </div>
+    <div class="ws-chart">
+      {%- assign points = "" -%}
+      {%- for hour in hours limit: 12 -%}
+        {%- assign y = hour.f | minus: low | times: 80 | divided_by: spread | plus: 10 -%}
+        {%- assign x = forloop.index0 | times: 100 | plus: 50 -%}
+        {%- assign points = points | append: x | append: "," | append: 100 | minus: y | append: " " -%}
+      {%- endfor -%}
+      {%- assign w = count | times: 100 -%}
+      <svg viewBox="0 0 {{ w }} 100" preserveAspectRatio="none"><polyline points="{% for hour in hours limit: 12 %}{% assign y = hour.f | minus: low | times: 80 | divided_by: spread | plus: 10 %}{{ forloop.index0 | times: 100 | plus: 50 }},{{ 100 | minus: y }} {% endfor %}" fill="none" stroke="#000" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>
+      {%- for hour in hours limit: 12 -%}{%- assign odd = forloop.index0 | modulo: 2 -%}{%- if odd == 0 -%}
+        {%- assign y = hour.f | minus: low | times: 80 | divided_by: spread | plus: 10 -%}
+        {%- assign left = forloop.index0 | times: 100.0 | plus: 50 | divided_by: count -%}
+        <i class="ws-pt" style="left: {{ left }}%; bottom: {{ y }}%"></i>
+        <span class="ws-ptl label label--small lg:label--base text--bold value--tnums" style="left: {{ left }}%; bottom: {{ y }}%">{{ hour.f }}{{ deg }}</span>
+      {%- endif -%}{%- endfor -%}
+    </div>
+    <div class="ws-bars">{% for hour in hours limit: 12 %}<div>{% if hour.p > 0 %}<i style="height: {{ hour.p }}%"></i>{% endif %}</div>{% endfor %}</div>
+    <div class="ws-slots ws-amounts">{% for hour in hours limit: 12 %}<span class="label value--tnums">{% if hour.a != "" %}{{ hour.a }}{% endif %}</span>{% endfor %}</div>
+    <div class="ws-slots">{% for hour in hours limit: 12 %}{% assign odd = forloop.index0 | modulo: 2 %}<span class="label label--small lg:label--base">{% if odd == 0 %}{{ hour.h }}{% endif %}</span>{% endfor %}</div>
+  </div>
+  {% endif %}
+  <div class="ws-card ws-week">
+    <div class="ws-days">
+      {% for day in main.days limit: 7 %}
+      {%- assign top = whigh | minus: day.hi | times: 100 | divided_by: wspread -%}
+      {%- assign bottom = day.lo | minus: wlow | times: 100 | divided_by: wspread -%}
+      <div class="ws-day">
+        <div class="ws-dayhead">{% render 'icon', name: day.i, classes: "" %}<span class="label label--small lg:label--base text--bold">{{ day.d }}</span></div>
+        <div class="ws-dayrow">
+          <div class="ws-range"><span class="ws-track"></span><i style="top: {{ top }}%; bottom: {{ bottom }}%"></i></div>
+          <div class="ws-hilo value--tnums"><span class="label label--small lg:label--base text--bold">{{ day.hi }}{{ deg }}</span><span class="label label--small lg:label--base">{{ day.lo }}{{ deg }}</span></div>
+        </div>
+        <span class="label label--small lg:label--base value--tnums">{% if day.p > 0 %}{{ day.p }}%{% else %}Dry{% endif %}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+</div>
+{% endif %}
+{%- endcapture -%}
+{%- capture lp_full_title -%}{% render 'title_bar', source: source, updated: updated %}{%- endcapture -%}
+{%- comment -%}
+The Frame's split views: a half or a quarter of its 2560 by 1440 has about as many pixels as a whole OG or X, so each
+shows the plugin's full layout (lp_full, which full.liquid shows on every other screen), drawn as an X screen
+(screen--v2 screen--lg, at least 1040 by 780, in the slot's shape) in an iframe, zoomed to fill the slot. An iframe,
+not a nested screen: the framework's rules for the slot (its layout's height and padding, its small title bar) reached
+into a nested screen, and LaraPaper strips a view class out of plugin markup. The same in every
+plugin's shared.liquid.
+{%- endcomment -%}
+{%- capture lp_frame_split -%}
+<style>
+  .view:has(> .lp-fs) { position: relative; }
+  .lp-fs { position: absolute; inset: 0; overflow: hidden; }
+  .lp-fs > iframe { position: absolute; top: 0; left: 0; border: 0; margin: 0; padding: 0; background: #fff; }
+</style>
+<div class="lp-fs"><template>{{ lp_full }}{{ lp_full_title }}</template><script>(function () {
+  var host = document.currentScript.parentNode, tpl = host.querySelector('template'), r = host.getBoundingClientRect();
+  var z = Math.min(r.width / 1040, r.height / 780), w = Math.round(r.width / z), h = Math.round(r.height / z);
+  var head = Array.prototype.map.call(document.querySelectorAll('head link[rel="stylesheet"], head script[src]'), function (e) { return e.outerHTML; }).join('');
+  var vars = '--screen-w:' + w + 'px;--screen-h:' + h + 'px;--full-w:' + w + 'px;--full-h:' + h + 'px;--pixel-ratio:1;--dither-pixel-ratio:1;--device-ui-scale:1.0;--gap-scale:1.0';
+  var f = document.createElement('iframe');
+  f.setAttribute('scrolling', 'no'); f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.zoom = z;
+  f.srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8">' + head + '<style>html,body{margin:0;background:#fff}</style></head><body class="environment trmnl">'
+    + '<div class="screen screen--v2 screen--lg screen--4bit" style="' + vars + '"><div class="vi' + 'ew vi' + 'ew--full">' + tpl.innerHTML + '</div></div></body></html>';
+  host.appendChild(f); })();</script></div>
+{%- endcapture -%}

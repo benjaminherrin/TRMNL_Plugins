@@ -95,6 +95,12 @@ class CalendarTransformTest(unittest.TestCase):
         self.assertFalse(data["show_time"])
         self.assertEqual({(e["ps"], e["pe"]) for e in data["events"]}, {("", "")})
 
+    def test_the_times_are_split_only_when_asked(self):
+        self.assertIs(self.transform(fixture())["split_times"], False)
+        source = fixture()
+        source["trmnl"]["plugin_settings"]["custom_fields_values"]["split_times"] = "yes"
+        self.assertIs(self.transform(source)["split_times"], True)
+
     def test_a_failed_link_is_named_and_the_others_shown(self):
         source = fixture()
         source["IDX_1"] = {"error": "Failed to fetch data"}
@@ -131,7 +137,7 @@ class CalendarSettingsTest(unittest.TestCase):
         for key, kind in (("ics_urls", "text"), ("calendar_names", "text"), ("title", "string"), ("time_format", "select"),
                           ("include_past", "select"), ("show_title_bar", "select"), ("show_time", "select"),
                           ("show_description", "select"), ("show_mode", "select"), ("show_location", "select"),
-                          ("fill_screen", "select")):
+                          ("fill_screen", "select"), ("split_times", "select")):
             self.assertIn(f"- keyname: {key}\n  field_type: {kind}\n", settings)
         self.assertNotIn("example.invalid", settings)
         self.assertTrue((PLUGIN / "src" / "transform.js").is_file())

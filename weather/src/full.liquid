@@ -1,0 +1,165 @@
+{%- comment -%} The Frame without a radar (a place outside the contiguous United States) shows the X's layout, as its split views do. {%- endcomment -%}
+{% if trmnl.device.model == 'frame' and has_data and main.map.radar == nil %}{{ lp_frame_split }}{% else %}
+{{ lp_full }}
+{%- comment -%}
+The TRMNL Frame (31.5", 2560 by 1440 at about 93 pixels an inch, six colours): the main place's radar fills the top
+right two thirds (the National Weather Service's radar under the Census Bureau's county and state lines, over an Apple
+Maps picture of the same area if the data has one; a ring marks the place). To its left: the place's name in large,
+light italic type, its icon and feels-like temperature (the actual one smaller beside it), the condition, the day's high and low, the details, and any alert in
+red. Along the bottom: the next hours as a chart (the temperature as a line, the chance of rain as
+blue bars) and the week. Shown only on the Frame (.screen--frame); every other screen keeps the view above, and the
+Frame hides it and the title bar. The page is dithered (image-dither) so the maps keep their shades; flat colours stay
+pure. The source is named, as Open-Meteo's license and WeatherKit's terms ask.
+{%- endcomment -%}
+<style>
+  .wf { display: none; }
+  .screen--frame .tf-standard:not(.lp-vs *), .screen--frame .wf ~ .title_bar { display: none; }
+  .screen--frame .wf { display: flex; align-items: stretch; justify-content: stretch; padding: 56px 72px 40px; box-sizing: border-box; color: #000;
+    font-family: var(--framework-typeface, "Inter Variable"), "Inter Variable", Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+  /* The radar is two thirds of the screen each way (1707 by 960), flush with its top right corner; the grid keeps its
+     place free and puts the place to its left and the next hours and the week below it. */
+  .screen--frame .wf-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 1649px;
+    grid-template-rows: 864px minmax(0, 1fr); gap: 40px 48px; }
+  .screen--frame .wf-side > * { flex: none; }
+  /* A line that hides what overflows it is at least 1.25 times its type tall, so the tails of g, y, p and q are not cut. */
+  .screen--frame .wf-side { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
+  .screen--frame .wf-name { font-size: 124px; font-weight: 300; font-style: italic; line-height: 1.25; letter-spacing: -2px;
+    padding-right: 0.12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen--frame .wf-now { display: flex; align-items: center; gap: 18px; }
+  .screen--frame .wf-now .wx-icon { width: 170px; height: 170px; flex: none; }
+  .screen--frame .wf-temp { font-size: 190px; font-weight: 600; line-height: 1; letter-spacing: -8px; font-variant-numeric: tabular-nums; }
+  .screen--frame .wf-actual { display: flex; flex-direction: column; font-size: 40px; line-height: 1.3; white-space: nowrap; }
+  .screen--frame .wf-actual b { font-size: 60px; font-weight: 600; }
+  .screen--frame .wf-cond { font-size: 80px; font-weight: 500; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen--frame .wf-hilo { font-size: 64px; line-height: 1.25; }
+  .screen--frame .wf-detail { font-size: 42px; line-height: 1.3; }
+  .screen--frame .wf-alert { color: #f00; font-size: 52px; font-weight: 600; line-height: 1.3; }
+  /* The alerts share the room under the details: one alert up to three lines, two or more up to two lines each at a
+     smaller size (two ran into the next hours' chart). */
+  .screen--frame .wf-alert { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .screen--frame .wf-alerts--many .wf-alert { font-size: 36px; -webkit-line-clamp: 2; }
+  /* Three or more: the first three on a line each, then how many more. */
+  .screen--frame .wf-alerts--lots .wf-alert { -webkit-line-clamp: 1; }
+  /* The radar: the map, the radar over it (both the same area at the same size), a ring at the place, and a caption. */
+  /* The screen keeps a 10 px margin (the plugin's screen padding, which the OG and X views need); the radar reaches past
+     it to the screen's own corner. */
+  .screen--frame .wf-radar { position: absolute; top: -10px; right: -10px; width: 1707px; height: 960px; overflow: hidden;
+    box-sizing: border-box; border-left: 5px solid #000; border-bottom: 5px solid #000; background: #fff; }
+  .screen--frame .wf-radar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  /* The Census county and state lines, in black. */
+  .screen--frame .wf-radar .wf-lines { filter: brightness(0); }
+  .screen--frame .wf-pin { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px;
+    border-radius: 50%; border: 10px solid #000; box-sizing: border-box; background: #fff; }
+  .screen--frame .wf-caption { position: absolute; left: 0; top: 0; padding: 10px 22px 12px; background: #fff; font-size: 36px; line-height: 1.3; white-space: nowrap; }
+  .screen--frame .wf-bottom { grid-column: 1 / span 2; grid-row: 2; min-height: 0; display: grid; grid-template-columns: 1fr 1.08fr; gap: 56px; }
+  .screen--frame .wf-chart { width: 100%; height: 100%; display: block; min-height: 0; }
+  .screen--frame .wf-chart text { font-family: var(--framework-typeface, "Inter Variable"), "Inter Variable", Inter, sans-serif; }
+  .screen--frame .wf-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 20px; }
+  .screen--frame .wf-day { display: flex; flex-direction: column; align-items: flex-start; border-top: 5px solid #000; padding-top: 12px; min-width: 0; }
+  .screen--frame .wf-day .wx-icon { width: 88px; height: 88px; }
+  .screen--frame .wf-day-name { font-size: 40px; line-height: 1.3; }
+  .screen--frame .wf-day-hilo { font-size: 52px; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .screen--frame .wf-day-lo { font-size: 40px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  .screen--frame .wf-day-rain { font-size: 34px; line-height: 1.3; white-space: nowrap; }
+  .screen--frame .wf { position: relative; overflow: visible; }
+  .screen--frame .wf-foot { position: absolute; right: 72px; bottom: 10px; font-size: 26px; line-height: 1.3; }
+  /* Portrait: the radar across the top, the place and the others under it, then the next hours (440 px tall, so the
+     chart spans the width as the week does) and the week. */
+  .screen--frame.screen--portrait .wf-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: 700px auto 440px auto; }
+  .screen--frame.screen--portrait .wf-radar { left: -10px; width: 1440px; height: 756px; border-left: 0; }
+  .screen--frame.screen--portrait .wf-side { grid-row: 2; }
+  .screen--frame.screen--portrait .wf-bottom { grid-column: 1; grid-row: 3 / span 2; grid-template-columns: 1fr; grid-template-rows: 440px auto; gap: 40px; }
+  /* The six colours: a yellow sun, blue rain, snow and rain bars, a red alert; black on a black-and-white Frame. */
+  .screen--frame .wx-sun { fill: #ff0; }
+  .screen--frame .wx-rain { stroke: #00f; }
+  .screen--frame .wx-bolt { fill: #ff0; }
+  .screen--frame .wf-bar { fill: #00f; }
+  .screen--frame .wf-amount { fill: #00f; }
+  .screen--frame.screen--1bit .wx-sun, .screen--frame.screen--1bit .wx-bolt { fill: #fff; }
+  .screen--frame.screen--1bit .wx-rain { stroke: #000; }
+  .screen--frame.screen--1bit .wf-bar, .screen--frame.screen--1bit .wf-amount { fill: #000; }
+  .screen--frame.screen--1bit .wf-alert { color: #000; }
+</style>
+<div class="layout wf"><div class="wf-grid">
+{% if has_data == false %}
+  <div class="wf-side"><span class="wf-cond">Waiting for the weather</span><span class="wf-detail">{{ problem | default: "The first forecast has not arrived yet." }}</span></div>
+{% else %}
+  <div class="wf-side{% if main.alerts.size > 1 %} wf-alerts--many{% endif %}{% if main.alerts.size > 2 %} wf-alerts--lots{% endif %}">
+    <span class="wf-name">{{ main.name }}</span>
+    <div class="wf-now">
+      {% render 'icon', name: main.icon, classes: "" %}
+      <span class="wf-temp">{{ main.feels }}{{ deg }}</span>
+      <span class="wf-actual"><span>feels like</span><span><b>{{ main.temp }}{{ deg }}</b> actual</span></span>
+    </div>
+    <span class="wf-cond">{{ main.cond }}</span>
+    <span class="wf-hilo">H {{ main.hi }}{{ deg }} · L {{ main.lo }}{{ deg }}</span>
+    <span class="wf-detail">{{ main_details }}</span>
+    {% for alert in main.alerts limit: 3 %}<span class="wf-alert">{{ alert.text }}</span>{% endfor %}{% if main.alerts.size > 3 %}<span class="wf-alert">+ {{ main.alerts.size | minus: 3 }} more</span>{% endif %}
+  </div>
+  <div class="wf-radar">
+    {% if main.map.map %}<img class="image-dither" src="{{ main.map.map }}" alt="Map around {{ main.name }}">{% endif %}
+    <img class="image-dither" src="{{ main.map.radar }}" alt="Radar around {{ main.name }}">
+    <img class="wf-lines" src="{{ main.map.lines_large }}" alt="">
+    <span class="wf-pin"></span>
+    <span class="wf-caption">Radar · {{ main.map.time }} · NOAA{% if main.map.map %} · Apple Maps{% endif %} · US Census</span>
+  </div>
+  <div class="wf-bottom">
+  {%- comment -%} The next hours: a line through the feels-like temperatures (labelled every other hour) over blue bars
+  for the chance of rain, each rainy hour's amount above its bar, scaled to the hours' own range. {%- endcomment -%}
+  {%- assign hours = main.hours -%}
+  {%- assign count = hours.size -%}
+  {%- if count > 1 -%}
+    {%- assign low = 999 -%}{%- assign high = -999 -%}
+    {%- for hour in hours -%}{%- if hour.f < low -%}{%- assign low = hour.f -%}{%- endif -%}{%- if hour.f > high -%}{%- assign high = hour.f -%}{%- endif -%}{%- endfor -%}
+    {%- assign spread = high | minus: low -%}{%- if spread < 6 -%}{%- assign spread = 6 -%}{%- endif -%}
+    {%- assign gaps = count | minus: 1 -%}
+    {%- assign step = 1060.0 | divided_by: gaps -%}
+    {%- assign points = "" -%}
+    <svg class="wf-chart" viewBox="0 0 1140 390" preserveAspectRatio="xMidYMid meet" role="img" aria-label="The next hours">
+      <line x1="0" y1="290" x2="1140" y2="290" stroke="#000" stroke-width="4"/>
+      {%- for hour in hours -%}
+        {%- assign x = forloop.index0 | times: step | plus: 40 | round -%}
+        {%- assign rise = high | minus: hour.f | times: 170.0 | divided_by: spread | round -%}
+        {%- assign y = rise | plus: 80 -%}
+        {%- assign points = points | append: x | append: "," | append: y | append: " " -%}
+        {%- assign bar = hour.p | times: 1.7 | round -%}
+        {%- if bar > 0 -%}<rect class="wf-bar" x="{{ x | minus: 30 }}" y="{{ 290 | minus: bar }}" width="60" height="{{ bar }}" fill="#000"/>{%- endif -%}
+        {%- comment -%} Each rainy hour's amount in a row under the bars, the hours' labels under that. {%- endcomment -%}
+        {%- if hour.a != "" -%}<text class="wf-amount" x="{{ x }}" y="326" text-anchor="middle" font-size="{% if units == 'C' %}22{% else %}27{% endif %}" font-weight="600">{{ hour.a }}</text>{%- endif -%}
+        {%- assign odd = forloop.index0 | modulo: 2 -%}
+        {%- if odd == 0 -%}
+        <text x="{{ x }}" y="378" text-anchor="middle" font-size="40">{{ hour.h }}</text>
+        {%- endif -%}
+      {%- endfor -%}
+      <polyline points="{{ points | strip }}" fill="none" stroke="#000" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+      {%- for hour in hours -%}{%- assign odd = forloop.index0 | modulo: 2 -%}{%- if odd == 0 -%}
+        {%- assign x = forloop.index0 | times: step | plus: 40 | round -%}
+        {%- assign rise = high | minus: hour.f | times: 170.0 | divided_by: spread | round -%}
+        <circle cx="{{ x }}" cy="{{ rise | plus: 80 }}" r="11" fill="#000"/>
+      {%- endif -%}{%- endfor -%}
+      {%- comment -%} The temperatures last, over the next hour's bar and the line (a white edge keeps them clear). {%- endcomment -%}
+      {%- for hour in hours -%}{%- assign odd = forloop.index0 | modulo: 2 -%}{%- if odd == 0 -%}
+        {%- assign x = forloop.index0 | times: step | plus: 40 | round -%}
+        {%- assign rise = high | minus: hour.f | times: 170.0 | divided_by: spread | round -%}
+        <text x="{{ x }}" y="{{ rise | plus: 54 }}" text-anchor="middle" font-size="48" font-weight="600" stroke="#fff" stroke-width="12" paint-order="stroke">{{ hour.f }}{{ deg }}</text>
+      {%- endif -%}{%- endfor -%}
+    </svg>
+  {%- else -%}<div></div>{%- endif -%}
+    <div class="wf-days">
+      {% for day in main.days limit: 7 %}
+      <div class="wf-day">
+        <span class="wf-day-name">{{ day.d }}</span>
+        {% render 'icon', name: day.i, classes: "" %}
+        <span class="wf-day-hilo">{{ day.hi }}{{ deg }}</span>
+        <span class="wf-day-lo">{{ day.lo }}{{ deg }}</span>
+        <span class="wf-day-rain">{% if day.p > 0 %}{{ day.p }}%{% else %}Dry{% endif %}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+</div>
+{% if has_data %}<span class="wf-foot">{{ credit }} · updated {{ updated }}</span>{% endif %}
+</div>
+{% render 'title_bar', source: source, updated: updated %}
+{% endif %}
