@@ -1,10 +1,11 @@
 // CrowdStrike Status: Falcon hosts, sensors and alerts, polled straight from the Falcon API.
 //
 // A polling plugin with a transform (TRANSFORM_PROVIDER set, Node.js 24+): LaraPaper polls Falcon's sign-in with the API
-// client in the plugin's settings (settings.yml), then runs run(input) on its answer. That token reads the hosts,
+// client in the plugin's settings (settings.yml), then runs run(input) on its answer; without a token in it (LaraPaper's
+// Polling Verb switched to GET, for example) the transform signs in itself. That token reads the hosts,
 // their online state, prevention and sensor update policies, the offered sensor builds, on-demand scans and the last
 // 30 days of alerts, and returns the layouts' variables (shared.liquid). It only reads: no request changes anything.
-// Requests: up to 10 of the 20 a run may make, one after another (as LaraPaper answers them), the hosts first. The token
+// Requests: up to 11 of the 20 a run may make, one after another (as LaraPaper answers them), the hosts first. The token
 // is never in what is returned.
 //
 // API client scopes (Falcon console, Support and resources, API clients and keys), all Read: Hosts, Alerts,
@@ -31,6 +32,16 @@ async function call(base, token, method, path, body, signal) {
   const response = await fetch(base + path, { method, headers, signal, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!response.ok) throw new Error(`${path.split('?')[0]}: HTTP ${response.status}`);
   return response.json();
+}
+
+async function signIn(base, id, secret, signal) {
+  try {
+    const response = await fetch(`${base}/oauth2/token`, {
+      method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, signal,
+      body: query([['client_id', id], ['client_secret', secret]]),
+    });
+    return response.ok ? (await response.json()).access_token : undefined;
+  } catch { return undefined; }
 }
 
 function ago(seconds) {
@@ -102,12 +113,13 @@ async function run(input) {
   const zone = (trmnl.user || {}).time_zone_iana || 'UTC';
   const base = CLOUDS[values.cloud] || CLOUDS['us-1'];
   const id = String(values.client_id || '').trim(), secret = String(values.client_secret || '').trim();
-  const token = input.access_token;
-  if (!id || !secret || !token) return { host_name: 'CrowdStrike', updated_at: '--', needs_setup: !id || !secret, sign_in_failed: !token };
+  if (!id || !secret) return { host_name: 'CrowdStrike', updated_at: '--', needs_setup: true, sign_in_failed: false };
+  const end = Date.now() + TIME_LIMIT;
+  const token = input.access_token || await signIn(base, id, secret, AbortSignal.timeout(TIME_LIMIT));
+  if (!token) return { host_name: 'CrowdStrike', updated_at: '--', needs_setup: false, sign_in_failed: true };
 
   const nowDate = new Date(), now = Math.floor(nowDate.getTime() / 1000), errors = [];
   const since = new Date(nowDate.getTime() - LOOKBACK_DAYS * 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
-  const end = Date.now() + TIME_LIMIT;
   const read = async (name, method, path, body) => {
     const left = end - Date.now();
     try {

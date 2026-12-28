@@ -21,6 +21,10 @@ const answers = {
 export const fetch = async (url, init = {}) => {
   const path = new URL(url).pathname;
   if (init.body !== undefined && typeof init.body !== 'string') throw new Error('body must be a string');
+  if (path === '/oauth2/token') {
+    const known = init.method === 'POST' && new URLSearchParams(init.body).get('client_secret') === 'made-up';
+    return { ok: known, status: known ? 201 : 401, json: async () => (known ? { access_token: 'own-token' } : {}) };
+  }
   const body = answers[path]; if (!body) return { ok: false, status: 404, json: async () => ({}) };
   return { ok: true, status: 200, json: async () => body };
 };

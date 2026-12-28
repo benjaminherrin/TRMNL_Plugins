@@ -12,16 +12,16 @@ LAYOUTS = ("full", "half_horizontal", "half_vertical", "quadrant", "shared")
 NODE = shutil.which("node")
 # Runs CrowdStrike's transform.js on a polled answer, with tests/fake_fetch.mjs (or one that never answers) as Falcon.
 CROWDSTRIKE_RUNNER = """
-const folder = process.argv[1], { polled, silent } = JSON.parse(process.argv[2]);
+const folder = process.argv[1], { polled, silent, secret } = JSON.parse(process.argv[2]);
 const asked = [], answer = (await import(`${folder}/tests/fake_fetch.mjs`)).fetch;
 globalThis.fetch = (url, init) => {
-  asked.push(`${init.headers.Authorization} ${new URL(url).host}`);
+  asked.push(`${init.headers.Authorization || init.method + ' ' + new URL(url).pathname} ${new URL(url).host}`);
   if (!silent || asked.length < 4) return answer(url, init);
   return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
 };
 const code = (await import('node:fs')).readFileSync(`${folder}/src/transform.js`, 'utf8');
 const run = new Function(`${code}\\nreturn run;`)();
-const custom_fields_values = { client_id: 'made-up', client_secret: 'made-up', cloud: 'us-2' };
+const custom_fields_values = { client_id: 'made-up', client_secret: secret, cloud: 'us-2' };
 const waiting = setTimeout(() => {}, 10000);
 const output = await run({ ...polled, trmnl: { plugin_settings: { custom_fields_values } } });
 clearTimeout(waiting);
@@ -83,9 +83,9 @@ class PluginsTest(unittest.TestCase):
             self.assertIn(f"\n{line}\n", text)
         self.assertNotIn("client_", text.split("polling_url:", 1)[1].split("\n", 1)[0])  # addresses are logged, bodies are not
 
-    def crowdstrike(self, polled, silent=False):
+    def crowdstrike(self, polled, silent=False, secret="made-up"):
         result = subprocess.run([NODE, "--input-type=module", "-e", CROWDSTRIKE_RUNNER, str(ROOT / "crowdstrike"),
-                                 json.dumps({"polled": polled, "silent": silent})], check=True, capture_output=True, text=True)
+                                 json.dumps({"polled": polled, "silent": silent, "secret": secret})], check=True, capture_output=True, text=True)
         return json.loads(result.stdout)
 
     @unittest.skipUnless(NODE, "Node.js is needed to run CrowdStrike's transform")
@@ -94,8 +94,20 @@ class PluginsTest(unittest.TestCase):
         self.assertEqual({"Bearer polled-token api.us-2.crowdstrike.com"}, set(found["asked"]))
         self.assertEqual((2, 2, ""), tuple(found["output"][key] for key in ("hosts_total", "hosts_online", "api_errors")))
         self.assertNotIn("polled-token", json.dumps(found["output"]))
-        refused = self.crowdstrike({"error": "Failed to fetch data"})
-        self.assertEqual(([], True), (refused["asked"], refused["output"]["sign_in_failed"]))
+
+    @unittest.skipUnless(NODE, "Node.js is needed to run CrowdStrike's transform")
+    def test_crowdstrike_signs_in_itself_when_the_poll_brought_no_token(self):
+        # What LaraPaper hands over when its Polling Verb was switched to GET, which Falcon's sign-in refuses.
+        polled = {"error": "Failed to fetch data"}
+        found = self.crowdstrike(polled)
+        self.assertEqual("POST /oauth2/token api.us-2.crowdstrike.com", found["asked"][0])
+        self.assertEqual({"Bearer own-token api.us-2.crowdstrike.com"}, set(found["asked"][1:]))
+        self.assertEqual((2, ""), (found["output"]["hosts_total"], found["output"]["api_errors"]))
+        self.assertNotIn("own-token", json.dumps(found["output"]))
+        refused = self.crowdstrike(polled, secret="wrong")
+        self.assertEqual((1, True, False), (len(refused["asked"]), refused["output"]["sign_in_failed"], refused["output"]["needs_setup"]))
+        empty = self.crowdstrike(polled, secret="")
+        self.assertEqual(([], True), (empty["asked"], empty["output"]["needs_setup"]))
 
     @unittest.skipUnless(NODE, "Node.js is needed to run CrowdStrike's transform")
     def test_crowdstrike_shows_the_hosts_when_falcon_is_too_slow_for_the_rest(self):
