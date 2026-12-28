@@ -55,12 +55,40 @@ class CalendarTransformTest(unittest.TestCase):
         self.assertEqual(([], "No events today"), (after["events"], after["done"]))
 
     def test_the_detail_settings(self):
-        data = self.agenda(time_format="12-hour", include_past="no", show_description="no", show_mode="no", show_location="no", show_title_bar="no")
+        data = self.agenda(time_format="12-hour", include_past="no", detail_lines="none", show_mode="no", show_location="no", show_title_bar="no")
         first = data["events"][0]
         self.assertEqual(("Monthly all-hands", "11:00a", "12:00p", "Work"), tuple(first[key] for key in ("t", "ps", "pe", "n")))  # the past left out
         self.assertEqual((True, "11:20 am"), (data["hide_title_bar"], data["updated"]))
         data = self.agenda(show_time="no", split_times="yes")
         self.assertEqual((False, True, {("", "")}), (data["show_time"], data["split_times"], {(e["ps"], e["pe"]) for e in data["events"]}))
+
+    def test_details_on_one_two_or_all_lines(self):
+        def details(value, sample="details"):
+            data = self.agenda(sample, detail_lines=value)
+            return data["two_lines"], {e["t"]: (e["n"], e.get("d")) for e in data["events"]}
+        hands, review = "Monthly all-hands", "Review with the west coast"
+        for value in ("none", "", None):  # none is the default
+            self.assertEqual((False, ("Work · Online", None)), (details(value)[0], details(value)[1][hands]))
+        self.assertEqual((False, ("Work · Online · Quarter review and questions", None)), (details("1")[0], details("1")[1][hands]))  # beside the title
+        two, shown = details("2")
+        self.assertEqual((True, ("Work · Online", "Quarter review and questions\nNumbers, product, hiring")), (two, shown[hands]))
+        two, shown = details("all")
+        self.assertEqual((False, "Quarter review and questions\nNumbers, product, hiring\nSend questions before noon"), (two, shown[hands][1]))
+        self.assertEqual("Read the draft first\nDecide on the launch date", shown[review][1])  # without the Teams block and HTML
+        long = self.one(event("Trip", "2026-12-22T15:00:00-05:00", DESCRIPTION="word " * 400), detail_lines="all")["events"][0]["d"]
+        self.assertEqual((True, "…"), (len(long) <= 1000, long[-1]))
+
+    def test_invitations_are_left_out_of_the_details(self):
+        rule = "-::~:~::~:~:~:~:~::~:~::-"
+        for text in (f"Bring cake\n\n{rule}\nJoin with Google Meet: https://meet.example.invalid/a\nLearn more about Meet\n{rule}\nJoin us early",
+                     "Bring cake\nJoin us early\n\nSam is inviting you to a scheduled Zoom meeting.\nOne tap mobile\n+15550100,,1# US",
+                     "<p>Bring <b>cake</b></p><p>Join us early</p>https://example.invalid/page",
+                     "Bring cake<https://example.invalid/cake>\nJoin us early",
+                     "Bring cake\n__________\nJoin us early"):  # a rule of one's own cuts nothing off
+            shown = self.one(event("Party", "2026-12-22T15:00:00-05:00", DESCRIPTION=text), detail_lines="all")["events"][0]
+            self.assertEqual("Bring cake\nJoin us early", shown["d"], text)
+        plain = "If 2 < 3 and 4 > 1, write to Sam <sam@example.invalid>"  # not HTML
+        self.assertEqual(plain, self.one(event("Party", "2026-12-22T15:00:00-05:00", DESCRIPTION=plain), detail_lines="all")["events"][0]["d"])
 
     def test_says_when_nothing_is_left(self):
         late = "2026-12-22T23:59:30-05:00"

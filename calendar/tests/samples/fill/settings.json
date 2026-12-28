@@ -3,5 +3,6 @@
  "ics_urls": "https://calendar.example.invalid/1.ics\nhttps://calendar.example.invalid/2.ics",
  "calendar_names": "Family\nSchool",
  "title": "Family and school",
- "fill_screen": "yes"
+ "fill_screen": "yes",
+ "detail_lines": "1"
 }

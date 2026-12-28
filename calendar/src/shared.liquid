@@ -1,16 +1,17 @@
 {%- comment -%}
 Calendar: the events of the calendar links in the plugin's settings, polled by LaraPaper and shaped by transform.js.
 Variables: title, heading (Tue, Dec 22), short_date (the same without the comma), updated (the time), calendars (their names),
-failed (the names of those that could not be read), all_day [{t: title, n: the notes beside it}], events [{t, n, ps and pe:
-the start and end times, 09:30, or … on another day, st: past, now, next or later}], done (what to say when nothing is left
-today), fill and days ("Fill the screen": the coming days that have events, [{heading, all_day, events}]), show_time,
-split_times, hide_title_bar.
+failed (the names of those that could not be read), all_day [{t: title, n: the notes beside it, d: the details under it, with
+"Show details" at two lines or all}], events [{t, n, d, ps and pe: the start and end times, 09:30, or … on another day, st: past,
+now, next or later}], done (what to say when nothing is left today), fill and days ("Fill the screen": the coming days that have
+events, [{heading, all_day, events}]), two_lines, show_time, split_times, hide_title_bar.
 
 Drawn like TRMNL's own calendar plugins. A wide box has their CalDAV agenda: a day band, then a row per event, a dark pill with
 its times, 09:00-09:30, and the title with its notes in small type; with "Split start and end times" on, the end time has a
 pill of its own at the right. A narrow box (the half vertical view, and a quadrant on the X) has their list items: a dithered bar
-with the event's number, the title, the notes, and the times under them. Past events are gray, struck through. The script in
-cal_fit hides the rows that do not fit. A box at least 1200 px wide (the Frame) sets "Fill the screen" in two columns.
+with the event's number, the title, the notes, the times and the details under them. Past events are gray, struck through. The
+script in cal_fit shortens details and hides rows that do not fit. A box at least 1200 px wide (the Frame) sets "Fill the screen"
+in two columns.
 {%- endcomment -%}
 {%- capture cal_style -%}
 <style>
@@ -35,13 +36,18 @@ cal_fit hides the rows that do not fit. A box at least 1200 px wide (the Frame) 
   .cal-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .cal-notes { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .cal-range, .cal-bar { display: none; }
+  .cal-bar { grid-row: span 2; }
+  /* The details under the title, in the notes' type: two lines, or as many as there are. */
+  .cal-details { grid-column: 2 / -1; min-width: 0; margin-top: 2px; line-height: 1.3 !important; white-space: pre-line;
+    display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+  .cal--two .cal-details { -webkit-line-clamp: 2; }
   .cal-row--past .cal-pill { background: #fff; color: #555 !important; border-color: #555; }
-  .cal-row--past .cal-title, .cal-row--past .cal-notes { color: #555 !important; }
+  .cal-row--past .cal-title, .cal-row--past .cal-notes, .cal-row--past .cal-details { color: #555 !important; }
   /* Struck through as well as gray: a 1-bit screen has no gray. */
   .cal-row--past .cal-title { text-decoration: line-through; }
   .cal-line { flex: none; }
   /* A 1-bit screen dithers gray small type into dots: past rows keep black type there (struck through). */
-  .screen--1bit .cal-row--past .cal-title, .screen--1bit .cal-row--past .cal-notes { color: #000 !important; }
+  .screen--1bit .cal-row--past .cal-title, .screen--1bit .cal-row--past .cal-notes, .screen--1bit .cal-row--past .cal-details { color: #000 !important; }
   .screen--1bit .cal-row--past .cal-pill { color: #000 !important; border-color: #000; }
   .cal-empty { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
   /* A narrow box: TRMNL's list items. */
@@ -73,7 +79,7 @@ cal_fit hides the rows that do not fit. A box at least 1200 px wide (the Frame) 
   /* A short box: one line a row (the front pill and the title), no notes, no day band (the title bar has the date). */
   @container cal (max-height: 300px) {
     .cal-day { display: none !important; }
-    .cal-notes { display: none !important; }
+    .cal-notes, .cal-details { display: none !important; }
     .cal .cal-row.cal-row { grid-template-columns: auto minmax(0, 1fr) !important; align-items: center !important; }
     .cal .cal-row.cal-row > .cal-pill:first-child { display: inline-block !important; }
     .cal .cal-row.cal-row > .cal-pill:last-child, .cal .cal-row .cal-bar, .cal .cal-row .cal-range { display: none !important; }
@@ -104,14 +110,17 @@ cal_fit hides the rows that do not fit. A box at least 1200 px wide (the Frame) 
 {%- comment -%} An event's row (st: allday, past, now, next, later, or coming for a coming day's). {%- endcomment -%}
 {% template cal_row %}
 {%- capture title -%}<span class="cal-main"><span class="cal-title title lg:title--large">{{ item.t }}</span>{% if item.n != "" %}<span class="cal-notes description lg:description--large">{{ item.n }}</span>{% endif %}</span>{%- endcapture -%}
+{%- capture details -%}{% if item.d %}<span class="cal-details description lg:description--large">{{ item.d }}</span>{% endif %}{%- endcapture -%}
 {%- if st == 'allday' -%}
     <div class="cal-row cal-row--allday" data-st="allday">
       <span class="cal-pill label lg:label--large text--bold">ALL DAY</span>
       <span class="cal-stack">{{ title }}</span>
+      {{ details }}
     </div>
 {%- elsif show_time == false -%}
     <div class="cal-row cal-row--{{ st }} cal-row--notime" data-st="{{ st }}">
       <span class="cal-stack">{{ title }}</span>
+      {{ details }}
     </div>
 {%- else -%}
     <div class="cal-row cal-row--{{ st }}" data-st="{{ st }}">
@@ -122,6 +131,7 @@ cal_fit hides the rows that do not fit. A box at least 1200 px wide (the Frame) 
         <span class="cal-range cal-pill label label--small lg:label--base text--bold">{{ item.ps }}{% if item.pe != "" %} - {{ item.pe }}{% endif %}</span>
       </span>
       {% if split %}<span class="cal-pill label lg:label--large text--bold">{{ item.pe }}</span>{% endif %}
+      {{ details }}
     </div>
 {%- endif -%}
 {% endtemplate %}
@@ -149,7 +159,7 @@ cal_fit hides the rows that do not fit. A box at least 1200 px wide (the Frame) 
   </div>
 </div>
 {%- else -%}
-<div class="cal{% if fill %} cal--fill{% endif %}{% if split_times %} cal--split{% endif %}">
+<div class="cal{% if fill %} cal--fill{% endif %}{% if split_times %} cal--split{% endif %}{% if two_lines %} cal--two{% endif %}">
   <div class="cal-day"><span class="label lg:label--large text--bold">{{ heading }}</span></div>
   <div class="cal-list">
     <span class="cal-earlier cal-line label label--small lg:label--base label--gray 1bit:text--black" style="display:none"></span>
@@ -177,8 +187,8 @@ cal_fit hides the rows that do not fit. A box at least 1200 px wide (the Frame) 
 {%- endcapture -%}
 
 {%- comment -%} Hides the rows that do not fit, 4 px to spare under the last: the coming days from the last, then today's past
-events from the earliest ("N earlier"), then its later ones from the last ("+N more"). All-day events always stay, and so does
-one that is under way or next. {%- endcomment -%}
+events from the earliest ("N earlier"); then today's details lose lines, the longest first, down to one each; then its later
+events go, from the last ("+N more"). All-day events always stay, and so does one that is under way or next. {%- endcomment -%}
 {%- capture cal_fit -%}
 <script>
 (function () {
@@ -188,6 +198,7 @@ one that is under way or next. {%- endcomment -%}
     var rows = Array.from(list.querySelectorAll('.cal-row')), days = Array.from(list.querySelectorAll('.cal-group'));
     var earlier = list.querySelector('.cal-earlier'), more = list.querySelector('.cal-more'), past = 0, later = 0;
     rows.concat(days).forEach(function (el) { show(el, true); });  /* from the start: run once now and once loaded */
+    list.querySelectorAll('.cal-details').forEach(function (el) { el.style.webkitLineClamp = ''; });
     [earlier, more].concat(Array.from(list.querySelectorAll('.cal-daymore'))).forEach(function (el) { show(el, false); });
     if (!list.closest('.cal--split')) {  /* the front pills as wide as the widest, so the titles line up */
       var pills = Array.from(list.querySelectorAll('.cal-row > .cal-pill'));
@@ -202,17 +213,26 @@ one that is under way or next. {%- endcomment -%}
       return Array.from(list.children).some(function (el) { return el.offsetHeight && el.getBoundingClientRect().bottom > box.bottom - 4 * scale; });
     }
     function left(states) { return rows.filter(function (r) { return states.includes(r.dataset.st) && shown(r); }); }
+    function shorten(some) {  /* a line off the longest details; false when none has two */
+      var longest = some.map(function (r) { return r.querySelector('.cal-details'); }).filter(Boolean).map(function (el) {
+        return { el: el, lines: Math.round(el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight)) };
+      }).sort(function (a, b) { return b.lines - a.lines; })[0];
+      if (!longest || longest.lines < 2) return false;
+      longest.el.style.webkitLineClamp = longest.lines - 1;
+      return true;
+    }
     function hideOne() {
-      var day = days.filter(shown).pop();
+      var coming = days.filter(shown), day = coming.pop();
       if (day) {
         var all = Array.from(day.querySelectorAll('.cal-row')), some = all.filter(shown), rest = day.querySelector('.cal-daymore');
-        if (some.length < 2) { show(day, false); return true; }
+        if (some.length < 2) { if (coming.length || !shorten(some)) show(day, false); return true; }  /* the last one left is shortened first */
         show(some.pop(), false);
         rest.textContent = '+' + (all.length - some.length) + ' more'; show(rest, true);
         return true;
       }
       var gone = left(['past'])[0];
       if (gone) { show(gone, false); earlier.textContent = ++past + ' earlier'; show(earlier, true); return true; }
+      if (shorten(rows)) return true;
       var last = left(['later']).pop() || left(['now', 'next']).slice(1).pop();
       if (last) { show(last, false); more.textContent = '+' + ++later + ' more'; show(more, true); return true; }
       return false;

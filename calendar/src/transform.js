@@ -6,7 +6,7 @@
 // {IDX_0: {ical: [...]}, IDX_1: ...} in the links' order, and a link that failed {error: ...}. Times are shown in the
 // LaraPaper user's time zone.
 
-const MAX_EVENTS = 40, MAX_COMING = 120, COMING_DAYS = 45, MAX_TITLE = 90, MAX_PLACE = 60, MAX_NOTE = 120;
+const MAX_EVENTS = 40, MAX_COMING = 120, COMING_DAYS = 45, MAX_TITLE = 90, MAX_PLACE = 60, MAX_NOTE = 120, MAX_DETAILS = 1000;
 
 // A setting that is yes or no; `fallback` when it was never saved.
 const yes = (value, fallback) => (value == null || value === '' ? fallback : !['no', 'false', '0'].includes(String(value).toLowerCase()));
@@ -36,15 +36,19 @@ function clock(moment, zone, twelve, long = false) {
   return `${p.hour}:${p.minute}${long && half ? ` ${half}` : half.charAt(0)}`;
 }
 
-function short(text, limit) {
-  const line = String(text || '').split(/\s+/).filter(Boolean).join(' ');
-  return line.length <= limit ? line : `${line.slice(0, limit - 1).trimEnd()}…`;
-}
+const cut = (text, limit) => (text.length <= limit ? text : `${text.slice(0, limit - 1).trimEnd()}…`);
+const short = (text, limit) => cut(String(text || '').split(/\s+/).filter(Boolean).join(' '), limit);
 
-// The first line of a description, without the links and dial-in lines Outlook and Teams add.
-function note(text) {
-  return short(String(text || '').split(/\r?\n/).map((line) => line.trim())
-    .find((line) => line && !/^(https?:|_{3,}|-{3,}|Microsoft Teams|Join |Meeting ID|Passcode)/i.test(line)), MAX_NOTE);
+// What Teams, Google Meet and Zoom add to a description: a block between two equal rules (or up to the end), or all from Zoom's
+// first line on; and single lines of the same kind, rules and links.
+const INVITATION = /^(_{10,})\s*Microsoft Teams[^]*?(^\1|(?![^]))|^(-::~[~:-]*)[^]*?(^\3|(?![^]))|^.*inviting you to a scheduled Zoom meeting[^]*/gm;
+const INVITATION_LINE = /^(https?:|_{3,}|-{3,}|Microsoft Teams|Join (Microsoft|Zoom|with Google|on your|the meeting|meeting|conversation)|Meeting ID|Passcode)/i;
+
+// A description's lines, without HTML tags, links in angle brackets (Outlook) and invitations.
+function noteLines(text) {
+  return String(text || '').replace(/<br\s*\/?>|<\/(p|div|li)>/gi, '\n')
+    .replace(/<(\/?[a-z][a-z0-9]*(\s[^>]*)?\/?|https?:[^>]*)>/gi, '').replace(INVITATION, '\n')
+    .split(/\r?\n/).map((line) => short(line, MAX_DETAILS)).filter((line) => line && !INVITATION_LINE.test(line));
 }
 
 // Online when the event has a URL, or a meeting link in its place or notes; in person when it has a place.
@@ -69,7 +73,7 @@ function run(input, moment = new Date()) {
   const now = +moment, today = localDay(now, zone), lastDay = addDays(today, COMING_DAYS);
   const calendars = calendarsFrom(values), failed = [];
   const twelve = String(values.time_format || '').startsWith('12'), fill = yes(values.fill_screen, false);
-  const showTime = yes(values.show_time, true), showNote = yes(values.show_description, true);
+  const detailLines = { 1: 1, 2: 2, all: Infinity }[values.detail_lines] ?? 0, showTime = yes(values.show_time, true);
   const showMode = yes(values.show_mode, true), showPlace = yes(values.show_location, true);
 
   // Each day's events, as {start, end, item}: item is what the layouts show. Coming days only with "Fill the screen" on.
@@ -82,8 +86,10 @@ function run(input, moment = new Date()) {
     if (!Array.isArray(source?.ical)) { failed.push(calendar); return; }
     for (const event of source.ical) {
       if (String(event.STATUS || '').toUpperCase() === 'CANCELLED' || !event.DTSTART) continue;
+      const details = noteLines(event.DESCRIPTION).slice(0, detailLines);
       const item = { t: short(event.SUMMARY || 'Busy', MAX_TITLE), n: [calendars.length > 1 && calendar, showMode && meetingMode(event),
-        showNote && note(event.DESCRIPTION), showPlace && short(event.LOCATION, MAX_PLACE)].filter(Boolean).join(' · ') };
+        detailLines === 1 && short(details[0], MAX_NOTE), showPlace && short(event.LOCATION, MAX_PLACE)].filter(Boolean).join(' · ') };
+      if (detailLines > 1 && details.length) item.d = cut(details.join('\n'), MAX_DETAILS);
       if (event.all_day) {
         // The dates as written; DTEND is the day after the last one.
         const first = String(event.DTSTART).slice(0, 10), after = String(event.DTEND || '').slice(0, 10);
@@ -130,6 +136,6 @@ function run(input, moment = new Date()) {
     // What to say when nothing is left today.
     done: calendars.length && failed.length === calendars.length ? 'No calendar could be read' : timed.some(({ item }) => item.st !== 'past') ? ''
       : timed.length ? 'Nothing else today' : allDay.length ? '' : 'No events today',
-    show_time: showTime, split_times: yes(values.split_times, false), hide_title_bar: !yes(values.show_title_bar, true),
+    two_lines: detailLines === 2, show_time: showTime, split_times: yes(values.split_times, false), hide_title_bar: !yes(values.show_title_bar, true),
   };
 }

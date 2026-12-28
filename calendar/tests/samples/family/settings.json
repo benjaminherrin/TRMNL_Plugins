@@ -3,5 +3,6 @@
  "ics_urls": "https://calendar.example.invalid/1.ics\nhttps://calendar.example.invalid/2.ics",
  "calendar_names": "Family\nSchool",
  "title": "Family and school",
- "time_format": "12-hour"
+ "time_format": "12-hour",
+ "detail_lines": "1"
 }

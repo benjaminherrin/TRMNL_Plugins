@@ -1,0 +1,55 @@
+{
+ "IDX_0": {
+  "ical": [
+   {
+    "SUMMARY": "Library book due",
+    "DTSTART": "2026-12-22T00:00:00+00:00",
+    "DTEND": "2026-12-23T00:00:00+00:00",
+    "all_day": true
+   },
+   {
+    "SUMMARY": "Dentist",
+    "DTSTART": "2026-12-22T14:30:00-05:00",
+    "DTEND": "2026-12-22T15:15:00-05:00",
+    "all_day": false,
+    "LOCATION": "Elm Street Dental",
+    "DESCRIPTION": "Bring the insurance card. Arrive ten minutes early to fill in the form for new patients. Parking is behind the building, and the entrance is on the side facing the park."
+   },
+   {
+    "SUMMARY": "Winter concert",
+    "DTSTART": "2026-12-22T18:30:00-05:00",
+    "DTEND": "2026-12-22T20:00:00-05:00",
+    "all_day": false,
+    "LOCATION": "School hall",
+    "DESCRIPTION": "Doors open at 18:00\nRow F, seats 12 to 14\nPhotos after the last song"
+   }
+  ]
+ },
+ "IDX_1": {
+  "ical": [
+   {
+    "SUMMARY": "Team stand-up",
+    "DTSTART": "2026-12-22T09:00:00-05:00",
+    "DTEND": "2026-12-22T09:30:00-05:00",
+    "all_day": false,
+    "DESCRIPTION": "Daily sync with the team"
+   },
+   {
+    "SUMMARY": "Monthly all-hands",
+    "DTSTART": "2026-12-22T11:00:00-05:00",
+    "DTEND": "2026-12-22T12:00:00-05:00",
+    "all_day": false,
+    "URL": "https://zoom.example.invalid/j/1",
+    "DESCRIPTION": "Quarter review and questions\nNumbers, product, hiring\nSend questions before noon"
+   },
+   {
+    "SUMMARY": "Review with the west coast",
+    "DTSTART": "2026-12-22T16:00:00-05:00",
+    "DTEND": "2026-12-22T16:45:00-05:00",
+    "all_day": false,
+    "LOCATION": "Microsoft Teams Meeting",
+    "DESCRIPTION": "Read the draft first<br>Decide on the launch date\n\n________________________________________________________________________________\nMicrosoft Teams meeting\nJoin: https://teams.example.invalid/l/m\nMeeting ID: 123 456 789\nNeed help? | System reference\nDial in by phone\n+1 555-0100,,123456789# United States\nFor organizers: Meeting options\n________________________________________________________________________________"
+   }
+  ]
+ }
+}

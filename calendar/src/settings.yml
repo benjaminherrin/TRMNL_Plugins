@@ -96,14 +96,17 @@ custom_fields:
   - 'no'
   default: 'no'
   optional: true
-- keyname: show_description
+- keyname: detail_lines
   field_type: select
   name: Show details
-  description: The first line of each event's notes, beside its title.
+  description: How much of each event's notes to show. One line is beside its title; two lines, or all of them, are under it. When
+    the screen is full, long details are shortened before later events are left out.
   options:
-  - 'yes'
-  - 'no'
-  default: 'yes'
+  - None: none
+  - 1 line: '1'
+  - 2 lines: '2'
+  - All lines: all
+  default: none
   optional: true
 - keyname: show_mode
   field_type: select
