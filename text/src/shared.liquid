@@ -1,10 +1,8 @@
 {%- comment -%}
-Text: the plugin's Text setting (content) as Markdown, converted by LaraPaper's
-markdown_to_html filter (CommonMark; HTML tags are removed). Every view places the same block (tx_view) in its own
-box. Text size Fit (the default) draws it as large as the box allows: a script tries sizes until the text fits with
-4 px to spare under it, again once images have loaded; Small, Medium and Large are fixed. Settings
-(LaraPaper's trmnl.plugin_settings.custom_fields_values): title, text_size, alignment, vertical_alignment,
-show_title_bar.
+Text: the plugin's Text setting (content) as Markdown, converted by LaraPaper's markdown_to_html filter (CommonMark; HTML tags
+are removed). Every view places the same block in its own box. Text size Fit (the default) draws it as large as the box allows:
+a script tries sizes until the text fits with 4 px to spare under it, again once images have loaded; Small, Medium and Large are
+fixed. The other settings: title, alignment, vertical_alignment, show_title_bar.
 {%- endcomment -%}
 {%- assign tx_fields = trmnl.plugin_settings.custom_fields_values -%}
 {%- assign tx_size = tx_fields.text_size | default: "Fit" | downcase -%}
@@ -13,7 +11,8 @@ show_title_bar.
 {%- assign tx_title = tx_fields.title | default: "Text" -%}
 {%- assign tx_bar = tx_fields.show_title_bar | default: "yes" -%}
 {%- assign tx_source = tx_fields.content | default: "" | strip -%}
-{%- capture tx_view -%}
+{%- comment -%} The layout of every view. {%- endcomment -%}
+{%- capture lp_full -%}
 <style>
   .tx { position: relative; width: 100%; height: 100%; overflow: hidden; color: #000; }
   .tx-body { box-sizing: border-box; width: 100%; padding-top: 0.12em; line-height: 1.35; overflow-wrap: break-word; }
@@ -92,22 +91,18 @@ show_title_bar.
 })();</script>
 {%- endcapture -%}
 {%- comment -%}
-The X under LaraPaper: TRMNL's own servers mark the X's screen `screen--lg`, which the X rules here and the framework's
-`lg:` classes need; LaraPaper marks it only `screen--v2`. This adds the class on the X when its scale is regular or
-smaller (set in LaraPaper's device settings), as TRMNL draws it; at LaraPaper's default (xxlarge) the text is already
-larger and the X rules would overflow, so nothing changes there. The same in every plugin's shared.liquid.
+The X under LaraPaper: the X's rules and the framework's `lg:` classes need the class `screen--lg`, which TRMNL's own servers add
+and LaraPaper does not. This adds it when the X's scale is regular or smaller (LaraPaper's device settings), as TRMNL draws it. At
+LaraPaper's default (xxlarge) the text is already larger and those rules would overflow. The same in every plugin's shared.liquid.
 {%- endcomment -%}
-<script data-lp-lg-shim>(function () { var s = (document.currentScript && document.currentScript.closest('.screen')) || document.querySelector('.screen');
+<script>(function () { var s = (document.currentScript && document.currentScript.closest('.screen')) || document.querySelector('.screen');
   if (s && s.classList.contains('screen--v2') && !/\bscreen--scale-(large|xlarge|xxlarge)\b/.test(s.className)) s.classList.add('screen--lg'); })();</script>
-{%- comment -%} The full layout, shown by full.liquid and by the Frame's split views. {%- endcomment -%}
-{%- capture lp_full -%}{{ tx_view }}{%- endcapture -%}
 {%- comment -%}
-The Frame's split views: a half or a quarter of its 2560 by 1440 has about as many pixels as a whole OG or X, so each
-shows the plugin's full layout (lp_full, which full.liquid shows on every other screen), drawn as an X screen
-(screen--v2 screen--lg, at least 1040 by 780, in the slot's shape) in an iframe, zoomed to fill the slot. An iframe,
-not a nested screen: the framework's rules for the slot (its layout's height and padding, its small title bar) reached
-into a nested screen, and LaraPaper strips a view class out of plugin markup. The same in every
-plugin's shared.liquid.
+The Frame's split views: a half or a quarter of its 2560 by 1440 has about as many pixels as a whole OG or X, so each shows the
+plugin's full layout (lp_full, and lp_full_title where full.liquid adds the title bar itself), drawn as an X screen of at least
+1040 by 780 in the slot's shape, zoomed to fill the slot. So does the full view of a plugin without a design for the Frame. An
+iframe, not a nested screen: the framework's rules for the slot would reach into that, and LaraPaper strips a view class out of
+plugin markup. The same in every plugin's shared.liquid.
 {%- endcomment -%}
 {%- capture lp_frame_split -%}
 <style>

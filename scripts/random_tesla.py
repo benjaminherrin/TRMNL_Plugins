@@ -37,8 +37,8 @@ CARS = {
 NAMES = "Ember Comet Juniper Biscuit Nimbus Pepper Atlas Mochi Falcon Willow Domino Maple".split()
 
 
-def answers(fixtures: pathlib.Path) -> tuple[dict, dict, str]:
-    """Tessie's answers as LaraPaper holds them (IDX_0 to IDX_3, in the polling URL's order), the plugin's settings, and the car's name."""
+def answers(fixtures: pathlib.Path) -> tuple[dict, str]:
+    """Tessie's answers as LaraPaper holds them (IDX_0 to IDX_3, in the polling URL's order), and the car's name."""
     data = [json.loads((fixtures / f"{n}.json").read_text()) for n in ("state", "location", "drives", "battery_health")]
     state, _, drives, health = data
     asked = (os.environ.get("TESSIE_CAR", "") + "//").split("/")
@@ -68,10 +68,10 @@ def answers(fixtures: pathlib.Path) -> tuple[dict, dict, str]:
     ended = now - random.randint(1, 20) * 3600
     drives["results"][0].update(started_at=ended - 2200, ended_at=ended, starting_battery=min(battery + 9, 100), ending_battery=min(battery + 4, 100))
     health["results"][0].update(vin=vin, odometer=state["vehicle_state"]["odometer"])
-    return {f"IDX_{i}": d for i, d in enumerate(data)}, {"vin": vin, "tessie_token": "made-up"}, f"{car}/{paint}/{wheel}"
+    return {f"IDX_{i}": d for i, d in enumerate(data)}, f"{car}/{paint}/{wheel}"
 
 
 if __name__ == "__main__":
-    readings, _, chosen = answers(pathlib.Path(__file__).resolve().parents[1] / "tessie" / "tests" / "fixtures")
+    readings, chosen = answers(pathlib.Path(__file__).resolve().parents[1] / "tessie" / "tests" / "fixtures")
     print(chosen)
     print(json.dumps(readings["IDX_0"], indent=1))

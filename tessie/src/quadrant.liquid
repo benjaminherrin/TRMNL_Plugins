@@ -17,39 +17,22 @@
   <span class="label text--center">{{ battery }}% · {% if charging and charge_eta_text %}{{ charge_eta_text }} to {{ limit }}%{% else %}{{ range }} {{ dist_unit }}{% endif %}</span>
 </div>
 {% else %}
-{%- comment -%} Dashboard: the battery outlined, two readings plain under it as room allows. {%- endcomment -%}
+{%- comment -%} Dashboard: the battery outlined, security and location plain under it. {%- endcomment -%}
 {{ ts_style }}
 <style>
-  .ts-q { flex-direction: column; }
+  /* Smaller than half the screen, read from closer: everything at 85 %. */
+  .ts-q { flex-direction: column; zoom: 0.85; }
   .ts-q > .ts-box { flex: 1 1 auto; }
   .ts-q .ts-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 0 0 auto; }
-  .ts-q .ts-card .description { display: none; }
-  .screen--lg .ts-q .ts-card .description { display: block; }
-  /* The OG's quarter (400 by 240) and a remix's small sections hold the battery and one line, not the readings. */
-  .ts-q .ts-cards { display: none; }
-  .ts-q .ts-line { display: block; }
-  /* The OG's quarter: a smaller figure and no charge detail, so the box and its line fit with the margin. */
+  /* The OG's quarter (400 by 240): a smaller figure, and neither the charge detail nor the readings' second lines. */
   .screen:not(.screen--lg) .ts-q { gap: 6px; height: calc(100% - 36px); }
   .screen:not(.screen--lg) .ts-q .ts-top > .value { font-size: 44px !important; line-height: 1 !important; }
-  .screen:not(.screen--lg) .ts-q .ts-detail { display: none; }
-  .screen--lg .ts-q .ts-cards { display: grid; }
-  .screen--lg .ts-q .ts-line { display: none; }
-  @container ts (max-height: 220px) {
-    .screen--lg .ts-q .ts-cards { display: none; }
-    .screen--lg .ts-q .ts-line { display: block; }
-    .screen--lg .ts-q .ts-detail { display: none; }
-  }
-  /* Smaller than half the screen, read from closer (2026-12-23): everything at 85 %, and the
-     security and location readings under the battery on every device. */
-  .ts-q { zoom: 0.85; }
-  .ts-q .ts-cards { display: grid !important; }
-  .ts-q .ts-line { display: none !important; }
+  .screen:not(.screen--lg) .ts-q :is(.ts-detail, .description) { display: none; }
 </style>
 <div class="layout layout--col layout--top layout--stretch-x">
 <div class="ts ts-q">
   <div class="ts-box">{{ ts_battery }}</div>
   <div class="ts-cards">{{ ts_security }}{{ ts_location }}</div>
-  {{ ts_line }}
 </div>
 </div>
 {% endcase %}

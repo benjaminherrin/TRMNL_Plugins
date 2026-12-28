@@ -6,7 +6,6 @@ no_screen_padding: 'no'
 dark_mode: 'no'
 static_data: ''
 polling_verb: get
-# The link fields, one per line (an empty one is skipped); webcal:// is Apple's name for https://.
 # The links field as it is: LaraPaper polls each line (blank ones skipped); webcal:// is Apple's name for https://.
 polling_url: '{{ ics_urls | replace: "webcal://", "https://" | replace: "WEBCAL://", "https://" }}'
 polling_headers: 'Accept=text/calendar'
@@ -64,7 +63,7 @@ custom_fields:
 - keyname: include_past
   field_type: select
   name: Include past events
-  description: Events that have ended today, shown gray.
+  description: Events that have ended today, gray and struck through.
   options:
   - 'yes'
   - 'no'

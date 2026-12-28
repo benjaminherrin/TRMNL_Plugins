@@ -3,12 +3,10 @@
   {{ no_data }}
 {% else %}
 {%- comment -%}
-Half vertical (a mashup's left or right half): Now outlined, then the next hours (every other hour), the other places
-(each a line: name, icon, condition or alert, feels-like), then the week; on
-the X the main place's radar fills the room between the next hours and the week when there is radar data (the week then
-four days, or none when there are other places), and without it the week has all seven. The OG keeps four days (two
-with other places). The column ends 64 px (72 on the X) above
-the title bar, room for TRMNL's taller fonts.
+Half vertical (a mashup's left or right half): Now outlined, then the next hours (every other hour), the other places (each a
+line: name, icon, condition or alert, feels-like), then the week. On the X the radar, where there is one, fills the room between
+the next hours and the week, which then has four days, or none when there are other places; without a radar it has all seven. The
+OG keeps four days, two with other places.
 {%- endcomment -%}
 {% render 'sv_style' %}
 <style>
@@ -17,8 +15,7 @@ the title bar, room for TRMNL's taller fonts.
   .wv .sv-day:nth-child(n+5) { display: none; }
   .screen--lg .wv .sv-day:nth-child(n+5) { display: grid; }
   .screen--lg .wv--radar .sv-day:nth-child(n+5) { display: none; }
-  /* With other places listed: on the OG the week keeps two days; on the X with radar the week goes (the radar was
-     left a strip), and without radar it keeps all seven. */
+  /* With other places listed: on the OG the week keeps two days; on the X with a radar it goes, and without one keeps all seven. */
   .wv--others .sv-days:not(.sv-others) .sv-day:nth-child(n+3) { display: none; }
   .screen--lg .wv--others .sv-days:not(.sv-others) .sv-day:nth-child(n+3) { display: grid; }
   .screen--lg .wv--others.wv--radar .sv-days:not(.sv-others) { display: none; }
@@ -30,35 +27,18 @@ the title bar, room for TRMNL's taller fonts.
   /* The OG with radar: the radar in the top right corner (where the Frame has it) beside Now, as tall as Now. */
   .wv-top { display: contents; }
   :is(.screen--og_png, .screen--ogv2) .wv--radar .wv-top { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); gap: 8px; }
-  /* A narrow column (the X in portrait) puts the condition under the icon and temperature: beside them it was cut. */
+  /* A narrow column (the OG) puts the condition under the icon and temperature: beside them it was cut. */
   .wv { container-type: inline-size; container-name: wv; }
   @container wv (max-width: 440px) { .wv .sv-main { flex-wrap: wrap; row-gap: 2px; } .wv .sv-cond { flex-basis: 100%; } }
-  /* A remix's sections on the X (about 340 by 513 measured): the view reads its own height; a
-     short column leaves out the radar (it was squeezed to a line) and keeps three days, two in a shorter one, none with
-     other places. */
-  .screen--lg .wv { container-type: size; }
-  @container wv (max-height: 560px) {
-    .screen--lg .wv .wv-radar { display: none; }
-    .screen--lg .wv .sv-days:not(.sv-others) .sv-day:nth-child(n+4) { display: none !important; }
-    .screen--lg .wv--others .sv-days:not(.sv-others) { display: none; }
-  }
-  @container wv (max-height: 440px) {
-    .screen--lg .wv .sv-main .wx-icon { width: 48px; height: 48px; }
-    .screen--lg .wv .sv-main .value { font-size: 64px !important; line-height: 1 !important; }
-    .screen--lg .wv .sv-days:not(.sv-others) .sv-day:nth-child(n+3) { display: none !important; }
-    .screen--lg .wv:has(.sv-now--alert) .sv-days:not(.sv-others) .sv-day:nth-child(n+2) { display: none !important; }
-    /* Other places and an alert as well: the next hours without their chance of rain. */
-    .screen--lg .wv--others:has(.sv-now--alert) .sv-hour > :last-child { display: none; }
-  }
 </style>
 <div class="layout layout--col layout--top layout--stretch-x">
-  <div class="wv{% if main.map.radar %} wv--radar{% endif %}{% if others.size > 1 %} wv--others{% endif %}">
+  <div class="wv{% if main.map.radar %} wv--radar{% endif %}{% if places.size > 1 %} wv--others{% endif %}">
     <div class="wv-top">
       {% render 'now_box', main: main, deg: deg %}
       {% render 'radar', main: main, classes: "wv-radar" %}
     </div>
     {% render 'hour_strip', main: main, deg: deg, step: 2 %}
-    {% render 'other_places', others: others, main_name: main.name, deg: deg %}
+    {% render 'other_places', places: places, main_name: main.name, deg: deg %}
     {% render 'day_list', main: main, deg: deg %}
   </div>
 </div>

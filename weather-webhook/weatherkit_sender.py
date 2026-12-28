@@ -32,6 +32,7 @@ RADAR_ZONES = re.compile(r"America/(New_York|Detroit|Chicago|Menominee|Denver|Bo
                          r"|Kentucky/.+|Indiana/.+|North_Dakota/.+)")
 RADAR_KM, EARTH = 100, 6378137.0  # from the place to the map's side; Web Mercator's radius in meters
 PLACES, HOURS, DAYS = 4, 12, 7
+SEVERITY = {"extreme": 0, "severe": 1, "moderate": 2, "minor": 3}
 
 # WeatherKit's condition codes as a word and one of the layouts' icons.
 CONDITIONS = {
@@ -138,15 +139,23 @@ def place_data(place, answer, settings, now):
             word, icon = condition(day["conditionCode"])
             days.append({"d": "Today" if date == today else f"{date:%a}", "hi": degrees(day["temperatureMax"], metric),
                          "lo": degrees(day["temperatureMin"], metric), "p": percent(day.get("precipitationChance")), "i": icon, "c": word})
-    alerts = [{"text": alert["description"][:80], "severity": alert.get("severity", "").lower()}
-              for alert in (answer.get("weatherAlerts") or {}).get("alerts", [])
-              if "expireTime" not in alert or parsed(alert["expireTime"]) > now]
     word, icon = condition(current["conditionCode"], current.get("daylight", True))
     return {"name": place["name"][:24], "temp": degrees(current["temperature"], metric),
             "feels": degrees(current["temperatureApparent"], metric), "cond": word, "icon": icon,
             "wind": round(current["windSpeed"] / (1 if metric else 1.609344)), "humidity": percent(current["humidity"]),
             "uv": current["uvIndex"], "hi": days[0]["hi"], "lo": days[0]["lo"], "hours": hours[:HOURS], "days": days[:DAYS],
-            "alerts": alerts[:2], "map": radar(place, settings, now)}
+            "alerts": alerts_of(answer, now), "map": radar(place, settings, now)}
+
+
+def alerts_of(answer, now):
+    """The two most severe alerts that have not ended, each name once."""
+    alerts = [{"text": alert.get("description", "Weather alert")[:80], "severity": alert.get("severity", "").lower()}
+              for alert in (answer.get("weatherAlerts") or {}).get("alerts", [])
+              if "expireTime" not in alert or parsed(alert["expireTime"]) > now]
+    found = {}
+    for alert in sorted(alerts, key=lambda alert: SEVERITY.get(alert["severity"], 4)):
+        found.setdefault(alert["text"], alert)
+    return list(found.values())[:2]
 
 
 def map_address(base, layers, box, scale, **more):

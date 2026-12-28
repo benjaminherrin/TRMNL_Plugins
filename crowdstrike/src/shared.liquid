@@ -1,6 +1,10 @@
-{%- assign has_data = false -%}
-{%- if cs_ready and hosts -%}{%- assign has_data = true -%}{%- endif -%}
-
+{%- comment -%}
+CrowdStrike Status: Falcon's hosts, sensors and alerts, read by transform.js. Variables: hosts [{name, platform, os, status,
+seen, sensor, channel, sensor_state, prevention, uninstall, scan, alerts, open, attention}], one a column; hosts_total,
+hosts_online, sensors_on_target, alerts_open, alerts_30d, updated_at, api_errors (the parts Falcon did not answer),
+alert_title, alert_lines and alert_more (the black box, when something needs attention). Without hosts: needs_setup or
+sign_in_failed. The full view is the plugin's own design; a half or a quadrant shows a summary.
+{%- endcomment -%}
 {%- capture no_data -%}
 <div class="layout layout--col layout--center gap--small">
   <span class="title title--large text--center">Waiting for CrowdStrike data</span>
@@ -15,53 +19,28 @@
 </div>
 {% endtemplate %}
 
-{%- comment -%} An open alert or a degraded sensor: a black box over the middle of the screen with the alerts'
-text, white on black so it reads from across the room on both the 1-bit OG and the X. {%- endcomment -%}
+{%- comment -%} An open alert or a sensor problem: a black box over the middle of the screen, white on black so it reads from
+across the room. {%- endcomment -%}
 {% template alert_box %}
-{% if alert_active %}
+{% if title != "" %}
 <div style="position: absolute; top: 12%; left: 8%; width: 84%; height: 70%; z-index: 100; box-sizing: border-box; padding: 3%; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4%;">
-  <span class="title title--xlarge lg:title--xxlarge text--center" style="color: #fff;">! {{ alert_title }}</span>
-  {% for line in alert_lines %}<span class="label label--large lg:label--xlarge text--center" style="color: #fff;" data-clamp="2">{{ line }}</span>{% endfor %}
-  {% if alert_more > 0 %}<span class="label label--base lg:label--large text--center" style="color: #fff;">+{{ alert_more }} more in the Falcon console</span>{% endif %}
+  <span class="title title--xlarge lg:title--xxlarge text--center" style="color: #fff;">! {{ title }}</span>
+  {% for line in lines %}<span class="label label--large lg:label--xlarge text--center" style="color: #fff;" data-clamp="2">{{ line }}</span>{% endfor %}
+  {% if more > 0 %}<span class="label label--base lg:label--large text--center" style="color: #fff;">+{{ more }} more in the Falcon console</span>{% endif %}
 </div>
 {% endif %}
 {% endtemplate %}
 
-{%- comment -%} Stale data, as in the other plugins: 30+ minutes without an update. {%- endcomment -%}
-{%- assign data_age = 0 -%}
-{%- if updated_epoch and trmnl.system.timestamp_utc -%}{%- assign data_age = trmnl.system.timestamp_utc | minus: updated_epoch -%}{%- endif -%}
-{%- assign data_stale = false -%}
-{%- if data_age > 1800 -%}{%- assign data_stale = true -%}{%- endif -%}
-
-{% template stale_overlay %}
-{% if stale %}
-<div style="position: absolute; top: 17.5%; left: 17.5%; width: 65%; height: 65%; z-index: 90; box-sizing: border-box; padding: 4%; background: #000; display: flex; align-items: center; justify-content: center;">
-  <span class="title {{ size }} text--center" style="color: #fff;">No update since {{ stamp }}</span>
-</div>
-{% endif %}
-{% endtemplate %}
-
-{%- comment -%} The plugin is designed for the full screen only; the smaller views show one line. {%- endcomment -%}
-{% template summary %}
-{% if has_data %}
-<div class="layout layout--col layout--center gap--small">
-  <span class="value value--large value--tnums">{{ hosts_online }}/{{ hosts_total }} online</span>
-  <span class="label label--base text--center">{% if alerts_open > 0 %}{{ alerts_open }} OPEN ALERTS{% else %}No open alerts{% endif %}</span>
-  <span class="label label--small label--gray 1bit:text--black text--center">Full screen view only</span>
-</div>
-{% else %}{{ no_data }}{% endif %}
-{% endtemplate %}
 {%- comment -%}
-The X under LaraPaper: TRMNL's own servers mark the X's screen `screen--lg`, which the X rules here and the framework's
-`lg:` classes need; LaraPaper marks it only `screen--v2`. This adds the class on the X when its scale is regular or
-smaller (set in LaraPaper's device settings), as TRMNL draws it; at LaraPaper's default (xxlarge) the text is already
-larger and the X rules would overflow, so nothing changes there. The same in every plugin's shared.liquid.
+The X under LaraPaper: the X's rules and the framework's `lg:` classes need the class `screen--lg`, which TRMNL's own servers add
+and LaraPaper does not. This adds it when the X's scale is regular or smaller (LaraPaper's device settings), as TRMNL draws it. At
+LaraPaper's default (xxlarge) the text is already larger and those rules would overflow. The same in every plugin's shared.liquid.
 {%- endcomment -%}
-<script data-lp-lg-shim>(function () { var s = (document.currentScript && document.currentScript.closest('.screen')) || document.querySelector('.screen');
+<script>(function () { var s = (document.currentScript && document.currentScript.closest('.screen')) || document.querySelector('.screen');
   if (s && s.classList.contains('screen--v2') && !/\bscreen--scale-(large|xlarge|xxlarge)\b/.test(s.className)) s.classList.add('screen--lg'); })();</script>
 {%- comment -%}
 A 1-bit screen's pixel font breaks up when a text starts between two pixels (thin or missing strokes): moves each text
-there to a whole pixel, once now and once loaded. The same in the Calendar, Tessie and CrowdStrike plugins.
+there to a whole pixel, once now and once loaded. The same in Calendar, CrowdStrike and Tessie.
 {%- endcomment -%}
 {%- capture whole_pixels -%}
 <script>(function () {
@@ -74,11 +53,26 @@ there to a whole pixel, once now and once loaded. The same in the Calendar, Tess
   snap(); window.addEventListener('load', snap);
 })();</script>
 {%- endcapture -%}
+{%- comment -%} What every view ends with: its title bar, and the black box over it. {%- endcomment -%}
+{%- capture cs_end -%}
+{% render 'title_bar', updated_at: updated_at %}
+{% if hosts %}{% render 'alert_box', title: alert_title, lines: alert_lines, more: alert_more %}{% endif %}
+{{ whole_pixels }}
+{%- endcapture -%}
+{%- comment -%} The half and quadrant views. {%- endcomment -%}
+{%- capture cs_summary -%}
+{% if hosts %}
+<div class="layout layout--col layout--center gap--small">
+  <span class="value value--large value--tnums">{{ hosts_online }}/{{ hosts_total }} online</span>
+  <span class="label label--base text--center">{% if alerts_open > 0 %}{{ alerts_open }} OPEN ALERT{% if alerts_open > 1 %}S{% endif %}{% else %}No open alerts{% endif %}</span>
+  <span class="label label--small label--gray 1bit:text--black text--center">{% if api_errors != "" %}! Unavailable: {{ api_errors }}{% else %}Full screen view only{% endif %}</span>
+</div>
+{% else %}{{ no_data }}{% endif %}
+{{ cs_end }}
+{%- endcapture -%}
 {%- comment -%} The full layout, shown by full.liquid and by the Frame's split views. {%- endcomment -%}
 {%- capture lp_full -%}
-{% if has_data == false %}
-  {{ no_data }}
-{% else %}
+{% if hosts %}
 <style>
   /* Portrait: four totals in a row need smaller figures (at full size they ran into each other and were cut), and the
      hosts go two to a row, so a row's label and value do not meet. */
@@ -111,10 +105,8 @@ there to a whole pixel, once now and once loaded. The same in the Calendar, Tess
       <span class="value value--xxlarge lg:value--xxxlarge value--tnums">{{ sensors_on_target }}/{{ hosts_total }}</span>
     </div>
   </div>
-  {%- comment -%} One column per host, at most four. The
-  status is a large value under the name, readable at a distance; seven rows at most below it (Last scan last, on
-  Windows and Mac only), no row padding and no
-  platform line on the OG. {%- endcomment -%}
+  {%- comment -%} One column per host: its status large under its name, readable at a distance, and seven rows at most below
+  it. The OG has no platform line and no row padding. {%- endcomment -%}
   {%- assign columns = hosts | size -%}
   <div class="cs-hosts grid grid--cols-{{ columns }} gap--small lg:gap--large w--full">
     {% for host in hosts %}
@@ -138,19 +130,15 @@ there to a whole pixel, once now and once loaded. The same in the Calendar, Tess
   </div>
   {% if api_errors != "" %}<span class="label label--small lg:label--base">! API sections unavailable: {{ api_errors }}</span>{% endif %}
 </div>
-{% endif %}
-{% render 'title_bar', updated_at: updated_at %}
-{% render 'stale_overlay', stale: data_stale, stamp: updated_stamp, size: "title--xlarge" %}
-{% render 'alert_box', alert_active: alert_active, alert_title: alert_title, alert_lines: alert_lines, alert_more: alert_more %}
-{{ whole_pixels }}
+{% else %}{{ no_data }}{% endif %}
+{{ cs_end }}
 {%- endcapture -%}
 {%- comment -%}
-The Frame's split views: a half or a quarter of its 2560 by 1440 has about as many pixels as a whole OG or X, so each
-shows the plugin's full layout (lp_full, which full.liquid shows on every other screen), drawn as an X screen
-(screen--v2 screen--lg, at least 1040 by 780, in the slot's shape) in an iframe, zoomed to fill the slot. An iframe,
-not a nested screen: the framework's rules for the slot (its layout's height and padding, its small title bar) reached
-into a nested screen, and LaraPaper strips a view class out of plugin markup. The same in every
-plugin's shared.liquid.
+The Frame's split views: a half or a quarter of its 2560 by 1440 has about as many pixels as a whole OG or X, so each shows the
+plugin's full layout (lp_full, and lp_full_title where full.liquid adds the title bar itself), drawn as an X screen of at least
+1040 by 780 in the slot's shape, zoomed to fill the slot. So does the full view of a plugin without a design for the Frame. An
+iframe, not a nested screen: the framework's rules for the slot would reach into that, and LaraPaper strips a view class out of
+plugin markup. The same in every plugin's shared.liquid.
 {%- endcomment -%}
 {%- capture lp_frame_split -%}
 <style>

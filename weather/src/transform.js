@@ -16,7 +16,7 @@ const CONDITIONS = {
   82: ['Heavy showers', 'rain'], 85: ['Snow showers', 'snow'], 86: ['Heavy snow showers', 'snow'], 95: ['Thunderstorms', 'storm'],
   96: ['Storms with hail', 'storm'], 99: ['Storms with hail', 'storm'],
 };
-const SEVERITY = ['extreme', 'severe', 'moderate', 'minor'];
+const SEVERITY = { extreme: 0, severe: 1, moderate: 2, minor: 3 };
 
 function condition(code, day = 1) {
   const [word, icon] = CONDITIONS[code] ?? ['Unknown', 'cloud'];
@@ -53,8 +53,9 @@ function radar(latitude, longitude, zone, now, offset) {
   };
 }
 
+// The two most severe alerts, each name once.
 function alertsOf(answer) {
-  const rank = (alert) => (SEVERITY.indexOf(alert.severity) + 5) % 5; // an unknown severity last
+  const rank = (alert) => SEVERITY[alert.severity] ?? 4;
   const alerts = (answer?.features ?? []).map(({ properties }) => ({ text: String(properties.event ?? 'Weather alert').slice(0, 80),
     severity: String(properties.severity ?? '').toLowerCase() })).sort((a, b) => rank(a) - rank(b));
   return alerts.filter((alert, i) => alerts.findIndex((other) => other.text === alert.text) === i).slice(0, 2);
@@ -80,10 +81,10 @@ function placeOf([name, latitude, longitude], forecast, alerts, metric, now) {
 }
 
 function run(input, now = new Date()) {
-  const { place_list = '', units } = input.trmnl.plugin_settings.custom_fields_values;
+  const { place_list, units } = input.trmnl.plugin_settings.custom_fields_values;
   const metric = units === 'metric';
   // The same lines, in the same order, as polling_url in settings.yml; a name may have commas of its own.
-  const places = place_list.split('\n').map((line) => line.split(',')).filter((parts) => parts.length > 2).slice(0, 4)
+  const places = String(place_list ?? '').split('\n').map((line) => line.split(',')).filter((parts) => parts.length > 2).slice(0, 4)
     .map((parts) => [parts.slice(0, -2).join(',').trim(), +parts.at(-2), +parts.at(-1)]);
   const answer = input.IDX_0 ?? {}, forecasts = answer.data ?? [answer]; // a list only for more than one place
   if (!places.length || forecasts.length !== places.length || !forecasts.every((forecast) => forecast.current)) {

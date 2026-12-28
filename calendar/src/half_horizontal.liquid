@@ -1,10 +1,1 @@
-{% if trmnl.device.model == 'frame' %}{{ lp_frame_split }}{% else %}
-{%- comment -%} The half horizontal view: the same agenda as every view, in this view's box (shared.liquid). {%- endcomment -%}
-{{ cal_style }}
-<div class="layout layout--col layout--top layout--stretch-x">
-  {{ cal_body }}
-</div>
-{% unless hide_title_bar %}{% render 'title_bar', title: title, short_date: short_date, failed: failed, updated: updated %}{% endunless %}
-{{ cal_fit }}
-{{ whole_pixels }}
-{% endif %}
+{% if trmnl.device.model == 'frame' %}{{ lp_frame_split }}{% else %}{{ lp_full }}{% endif %}

@@ -22,10 +22,10 @@ custom_fields:
 - keyname: about
   field_type: author_bio
   name: About
-  description: CrowdStrike Falcon at a glance, polled straight from the Falcon API (LaraPaper with transforms turned on,
-    TRANSFORM_PROVIDER). One column per host (at most four), with its
-    online state, last check-in, sensor build and whether it is on its update policy's target, prevention settings
-    on, uninstall protection, and alerts; open alerts and sensor problems in a black box. Nothing is changed.
+  description: CrowdStrike Falcon at a glance, polled straight from the Falcon API (LaraPaper's transforms must be on,
+    TRANSFORM_PROVIDER). One column per host (at most four), with its online state, last check-in, sensor build and whether it
+    is on its update policy's target, prevention settings on, uninstall protection, alerts and last on-demand scan; open
+    alerts and sensor problems in a black box. It only reads Falcon.
 - keyname: client_id
   field_type: string
   name: API client ID

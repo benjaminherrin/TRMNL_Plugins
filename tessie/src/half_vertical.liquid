@@ -64,22 +64,16 @@
 {%- comment -%} Dashboard: the battery outlined at the top, the readings plain under it, one a row. {%- endcomment -%}
 {{ ts_style }}
 <style>
-  /* Up to sixteen text rows: a larger margin than the other views' (4 px a row plus 12). */
   .ts-v { flex-direction: column; height: calc(100% - 72px); }
   .screen--lg .ts-v { height: calc(100% - 80px); }
   .ts-v .ts-cards { grid-template-columns: minmax(0, 1fr); }
-  /* As many readings as the column holds: three on the OG; on the X four, two in a remix's shorter sections, the
-     battery and one line in the shortest. */
-  .ts-v .ts-cards > :nth-child(n+4) { display: none; }
-  .screen--lg .ts-v .ts-cards > :nth-child(n+4) { display: flex; }
-  @container ts (max-height: 600px) { .screen--lg .ts-v .ts-cards > :nth-child(n+3) { display: none; } }
-  @container ts (max-height: 330px) { .screen--lg .ts-v .ts-cards { display: none; } .screen--lg .ts-v .ts-line { display: block; } }
+  /* As many readings as the column holds: three on the OG, four on the X. */
+  .screen:not(.screen--lg) .ts-v .ts-cards > :nth-child(n+4) { display: none; }
 </style>
 <div class="layout layout--col layout--top layout--stretch-x">
 <div class="ts ts-v">
   <div class="ts-box">{{ ts_battery }}</div>
   <div class="ts-cards">{{ ts_security }}{{ ts_location }}{{ ts_drive }}{{ ts_climate }}</div>
-  {{ ts_line }}
 </div>
 </div>
 {% endcase %}

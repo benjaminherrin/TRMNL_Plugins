@@ -1,203 +1,134 @@
-// CrowdStrike Status: Falcon hosts, sensors and alerts, polled straight from the Falcon API.
+// CrowdStrike Status: Falcon's hosts, sensors and alerts, as the layouts show them (listed at the top of shared.liquid).
 //
-// A polling plugin with a transform (TRANSFORM_PROVIDER set, Node.js 24+): LaraPaper polls Falcon's sign-in with the API
-// client in the plugin's settings (settings.yml), then runs run(input) on its answer; without a token in it (LaraPaper's
-// Polling Verb switched to GET, for example) the transform signs in itself. That token reads the hosts,
-// their online state, prevention and sensor update policies, the offered sensor builds, on-demand scans and the last
-// 30 days of alerts, and returns the layouts' variables (shared.liquid). It only reads: no request changes anything.
-// Requests: up to 11 of the 20 a run may make, one after another (as LaraPaper answers them), the hosts first. The token
-// is never in what is returned.
-//
-// API client scopes (Falcon console, Support and resources, API clients and keys), all Read: Hosts, Alerts,
-// Prevention policies, Sensor update policies, On-demand scans (ODS).
+// LaraPaper polls Falcon's sign-in with the API client in the plugin's settings (settings.yml), and run(input) reads the rest
+// with the token it brought; without one (LaraPaper's Polling Verb switched to GET, for example) it signs in itself. It only
+// reads: no request changes anything. The token is never in what is returned. The scopes the API client needs are in
+// settings.yml.
 
 const CLOUDS = {
   'us-1': 'https://api.crowdstrike.com', 'us-2': 'https://api.us-2.crowdstrike.com',
   'eu-1': 'https://api.eu-1.crowdstrike.com', 'us-gov-1': 'https://api.laggar.gcw.crowdstrike.com',
 };
-const OPEN = ['new', 'in_progress', 'reopened'];
-const PLATFORMS = ['Windows', 'Mac', 'Linux'];
-const MAX_ALERTS = 50, MAX_SCANS = 100, LOOKBACK_DAYS = 30;
-// LaraPaper stops a transform after 5 seconds and keeps the polled answer (the token) instead: what has not been
-// read by then is left out and named on the screen.
+const OPEN = ['new', 'in_progress', 'reopened'], CHANNELS = ['n', 'n-1', 'n-2'];
+const MAX_COLUMNS = 4, MAX_HOSTS = 100, MAX_ALERTS = 50, MAX_SCANS = 100, LOOKBACK_DAYS = 30;
+// LaraPaper stops a transform after 5 seconds and keeps the polled answer (the token) instead. It answers requests one after
+// another, so the hosts come first, and what has not been read by this time is left out and named on the screen.
 const TIME_LIMIT = 4000;
 
-function query(pairs) {
-  return pairs.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('&');
-}
-
-async function call(base, token, method, path, body, signal) {
-  const headers = { Accept: 'application/json', Authorization: `Bearer ${token}` };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const response = await fetch(base + path, { method, headers, signal, body: body === undefined ? undefined : JSON.stringify(body) });
-  if (!response.ok) throw new Error(`${path.split('?')[0]}: HTTP ${response.status}`);
+async function request(url, init) {
+  const response = await fetch(url, init);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
 }
 
 async function signIn(base, id, secret, signal) {
   try {
-    const response = await fetch(`${base}/oauth2/token`, {
+    return (await request(`${base}/oauth2/token`, {
       method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, signal,
-      body: query([['client_id', id], ['client_secret', secret]]),
-    });
-    return response.ok ? (await response.json()).access_token : undefined;
+      body: new URLSearchParams({ client_id: id, client_secret: secret }).toString(),
+    })).access_token;
   } catch { return undefined; }
 }
 
-function ago(seconds) {
+// How long before now (both in milliseconds): 5m ago, 3h ago, 2d ago.
+function ago(time, now) {
+  const seconds = Math.floor((now - time) / 1000);
   for (const [unit, size] of [['d', 86400], ['h', 3600], ['m', 60]]) {
     if (seconds >= size) return `${Math.floor(seconds / size)}${unit} ago`;
   }
   return 'just now';
 }
 
-function settingOn(value) {
-  if (!value || typeof value !== 'object') return false;
-  if ('enabled' in value) return value.enabled === true;
-  return (value.detection || 'DISABLED') !== 'DISABLED';
-}
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+const byId = (items) => Object.fromEntries(items.map((item) => [item.id, item]));
 
+// A prevention policy's settings turned on, of all it has: 31/31.
 function prevention(policy) {
-  let on = 0, total = 0;
-  for (const category of policy.prevention_settings || []) {
-    for (const setting of category.settings || []) { total += 1; if (settingOn(setting.value)) on += 1; }
-  }
-  return { id: policy.id, name: policy.name, platform: policy.platform_name, on, total };
+  const settings = (policy?.prevention_settings ?? []).flatMap((category) => category.settings ?? []);
+  const on = settings.filter(({ value }) => (value && 'enabled' in value ? value.enabled === true : (value?.detection ?? 'DISABLED') !== 'DISABLED'));
+  return settings.length ? `${on.length}/${settings.length}` : '--';
 }
 
-function builds(found) {
-  const out = {};
-  for (const build of found) {
-    const parts = String(build.build || '').split('|');
-    if (parts.length >= 2 && ['n', 'n-1', 'n-2'].includes(parts[1]) && PLATFORMS.includes(build.platform)) {
-      (out[build.platform] = out[build.platform] || {})[parts[1]] = build.sensor_version;
-    }
-  }
-  return out;
+// The channel (n, n-1 or n-2) of a sensor version, among the builds Falcon offers for its platform. A build is
+// "21602|n|tagged|18", and its version may have a note after it: "8.13.21602 (LTS)".
+function channelOf(builds, platform, version) {
+  return builds.filter((item) => item.platform === platform && String(item.sensor_version).split(' ')[0] === version)
+    .map((item) => String(item.build).split('|')[1]).find((channel) => CHANNELS.includes(channel)) ?? '';
 }
 
-function scans(found) {
-  const hosts = {};
-  for (const item of found) {
-    if (!item.host_id) continue;
-    const host = hosts[item.host_id] = hosts[item.host_id] || { last: '', malicious: 0, current: null, since: '' };
-    if (item.status === 'completed') {
-      if ((item.completed_on || '') > host.last) {
-        host.last = item.completed_on; host.malicious = (item.filecount || {}).malicious || 0;
-      }
-    } else if (['running', 'pending', 'scheduled'].includes(item.status)) {
-      const since = item.started_on || item.last_updated || '';
-      if (since > host.since) { host.current = item.status; host.since = since; }
-    }
-  }
-  return hosts;
-}
-
-function scanText(scan, now) {
-  if (!scan) return 'None';
-  if (scan.last) return `${scan.malicious ? '! ' : ''}${ago(Math.max(0, Math.floor(now - Date.parse(scan.last) / 1000)))}`;
-  const state = scan.current || 'none';
-  return state.charAt(0).toUpperCase() + state.slice(1);
-}
-
-function clockParts(date, zone) {
-  const out = {};
-  const format = new Intl.DateTimeFormat('en-US', { timeZone: zone, month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  for (const p of format.formatToParts(date)) out[p.type] = p.value;
-  return { clock: `${out.hour}:${out.minute}`, stamp: `${out.month} ${out.day} ${out.hour}:${out.minute}` };
+// A host's last on-demand scan that ended (! when it found malware), or the state of one that has not; the newest scans first.
+function scanText(scans, id, now) {
+  const own = scans.filter((scan) => scan.host_id === id), done = own.find((scan) => scan.status === 'completed' && scan.completed_on);
+  if (done) return `${done.filecount?.malicious ? '! ' : ''}${ago(Date.parse(done.completed_on), now)}`;
+  return capital(own.find((scan) => ['running', 'pending', 'scheduled'].includes(scan.status))?.status ?? 'none');
 }
 
 async function run(input) {
-  const trmnl = input.trmnl || {};
-  const values = (trmnl.plugin_settings || {}).custom_fields_values || {};
-  const zone = (trmnl.user || {}).time_zone_iana || 'UTC';
-  const base = CLOUDS[values.cloud] || CLOUDS['us-1'];
-  const id = String(values.client_id || '').trim(), secret = String(values.client_secret || '').trim();
-  if (!id || !secret) return { host_name: 'CrowdStrike', updated_at: '--', needs_setup: true, sign_in_failed: false };
-  const end = Date.now() + TIME_LIMIT;
+  const { plugin_settings: settings, user } = input.trmnl, values = settings.custom_fields_values;
+  const base = CLOUDS[values.cloud] ?? CLOUDS['us-1'], end = Date.now() + TIME_LIMIT;
+  const id = String(values.client_id ?? '').trim(), secret = String(values.client_secret ?? '').trim();
+  if (!id || !secret) return { needs_setup: true };
   const token = input.access_token || await signIn(base, id, secret, AbortSignal.timeout(TIME_LIMIT));
-  if (!token) return { host_name: 'CrowdStrike', updated_at: '--', needs_setup: false, sign_in_failed: true };
+  if (!token) return { sign_in_failed: true };
 
-  const nowDate = new Date(), now = Math.floor(nowDate.getTime() / 1000), errors = [];
-  const since = new Date(nowDate.getTime() - LOOKBACK_DAYS * 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
-  const read = async (name, method, path, body) => {
-    const left = end - Date.now();
+  const now = Date.now(), failed = new Set();
+  // Falcon's answer: a GET, or a POST of `body` when there is one. A part that fails is empty, and named on the screen.
+  const read = async (part, path, body) => {
     try {
+      const left = end - Date.now();
       if (left <= 0) throw new Error('Out of time');
-      return await call(base, token, method, path, body, AbortSignal.timeout(left));
-    } catch { errors.push(name); return { resources: [] }; }
+      return await request(base + path, { signal: AbortSignal.timeout(left), ...(body && { method: 'POST', body: JSON.stringify(body) }),
+        headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, ...(body && { 'Content-Type': 'application/json' }) } });
+    } catch { failed.add(part); return {}; }
   };
-  // The details of the items a search found, if any.
-  const details = (name, path, key, ids) => (ids.length ? read(name, 'GET', path + query(ids.map((id) => [key, id]))) : { resources: [] });
-  const ids = (await read('hosts', 'GET', '/devices/queries/devices/v1?limit=100')).resources || [];
-  const devices = await details('hosts', '/devices/entities/devices/v2?', 'ids', ids);
-  const onlineState = await details('online state', '/devices/entities/online-state/v1?', 'ids', ids);
-  const alertIds = await read('alerts', 'GET', '/alerts/queries/alerts/v2?' + query([
-    ['filter', `created_timestamp:>='${since}'`], ['sort', 'created_timestamp.desc'], ['limit', MAX_ALERTS]]));
-  const foundAlerts = alertIds.resources || [];
-  const alertItems = foundAlerts.length ? await read('alerts', 'POST', '/alerts/entities/alerts/v2', { composite_ids: foundAlerts }) : { resources: [] };
-  const sensorUpdates = await read('sensor update', 'GET', '/policy/combined/sensor-update/v2?limit=100');
-  const preventions = await read('prevention', 'GET', '/policy/combined/prevention/v1?limit=100');
-  const offered = await read('builds', 'GET', '/policy/combined/sensor-update-builds/v1');
-  const foundScans = (await read('scans', 'GET', `/ods/queries/scan-hosts/v1?limit=${MAX_SCANS}`)).resources || [];
-  const scanItems = await details('scans', '/ods/entities/scan-hosts/v1?', 'ids', foundScans);
+  const list = async (...what) => (await read(...what)).resources ?? [];
+  const details = (part, path, ids) => (ids.length ? list(part, `${path}?${new URLSearchParams(ids.map((item) => ['ids', item]))}`) : []);
 
-  const online = {};
-  for (const item of onlineState.resources || []) online[item.id] = item.state;
-  const policies = (preventions.resources || []).map(prevention);
-  const preventionById = Object.fromEntries(policies.map((policy) => [policy.id, policy]));
-  const sensorById = Object.fromEntries((sensorUpdates.resources || []).map((policy) => [policy.id, policy]));
-  const channels = builds(offered.resources || []);
-  const scanByHost = scans(scanItems.resources || []);
-  const alerts = (alertItems.resources || []).map((alert) => ({
-    status: alert.status, severity: alert.severity_name, name: alert.display_name || alert.name,
-    host: (alert.device || {}).hostname, device: (alert.device || {}).device_id || alert.agent_id, created: alert.created_timestamp || '',
-  })).sort((a, b) => (a.created < b.created ? 1 : -1));
-  const openAlerts = alerts.filter((alert) => OPEN.includes(alert.status));
-  const sorted = (devices.resources || []).slice().sort((a, b) => String(a.hostname || '').toLowerCase().localeCompare(String(b.hostname || '').toLowerCase()));
+  const nameOf = (device) => String(device.hostname || device.device_id).replace(/\.local$/, '');
+  const devices = (await list('hosts', `/devices/combined/devices/v1?limit=${MAX_HOSTS}`))
+    .sort((a, b) => nameOf(a).toLowerCase().localeCompare(nameOf(b).toLowerCase()));
+  const online = byId(await details('online state', '/devices/entities/online-state/v1', devices.map((device) => device.device_id)));
+  const since = new Date(now - LOOKBACK_DAYS * 864e5).toISOString().replace(/\.\d+Z$/, 'Z');
+  const alertAnswer = await read('alerts', '/alerts/combined/alerts/v1',
+    { filter: `created_timestamp:>='${since}'`, sort: 'created_timestamp|desc', limit: MAX_ALERTS });
+  const updatePolicies = byId(await list('sensor update', '/policy/combined/sensor-update/v2?limit=100'));
+  const preventionPolicies = byId(await list('prevention', '/policy/combined/prevention/v1?limit=100'));
+  const builds = await list('builds', '/policy/combined/sensor-update-builds/v1');
+  const scans = await details('scans', '/ods/entities/scan-hosts/v1',
+    await list('scans', `/ods/queries/scan-hosts/v1?limit=${MAX_SCANS}&sort=${encodeURIComponent('last_updated|desc')}`));
+  scans.sort((a, b) => String(b.completed_on || b.last_updated || '').localeCompare(String(a.completed_on || a.last_updated || '')));
 
-  const hosts = [], problems = [];
-  for (const device of sorted) {
-    const name = String(device.hostname || device.device_id || '?').replace(/\.local$/, '');
-    const assigned = device.device_policies || {};
-    const updatePolicy = assigned.sensor_update || {};
-    const target = ((sensorById[updatePolicy.policy_id] || {}).settings || {}).sensor_version;
-    const short = String(device.agent_version || '').split('.').slice(0, 3).join('.');
-    const channel = Object.entries(channels[device.platform_name] || {}).find(([, version]) => version === short);
-    const state = !target ? 'No target' : short === target ? 'On target' : 'Update pending';
-    const policy = preventionById[(assigned.prevention || {}).policy_id] || {};
-    const hostAlerts = alerts.filter((alert) => alert.device === device.device_id);
-    const hostOpen = hostAlerts.filter((alert) => OPEN.includes(alert.status)).length;
-    let status = online[device.device_id] || 'unknown';
+  const alerts = alertAnswer.resources ?? [], open = alerts.filter((alert) => OPEN.includes(alert.status)), problems = [];
+  const hosts = devices.map((device) => {
+    const name = nameOf(device), platform = device.platform_name || '--';
+    const { sensor_update: update, prevention: prevented } = device.device_policies ?? {};
+    const sensor = String(device.agent_version || '').split('.').slice(0, 3).join('.');
+    const target = updatePolicies[update?.policy_id]?.settings?.sensor_version;
+    const state = failed.has('sensor update') ? 'Unknown' : !target ? 'No target' : sensor === target ? 'On target' : 'Update pending';
+    const own = alerts.filter((alert) => (alert.device?.device_id ?? alert.agent_id) === device.device_id);
+    const ownOpen = own.filter((alert) => open.includes(alert)).length;
+    let status = online[device.device_id]?.state || 'unknown';
     if (device.reduced_functionality_mode === 'yes') { status = 'reduced'; problems.push(`Sensor on ${name} in reduced functionality mode`); }
-    if (device.status && device.status !== 'normal') { status = String(device.status).replace(/_/g, ' '); problems.push(`${name} is ${status}`); }
-    hosts.push({
-      name: name.slice(0, 22), platform: device.platform_name || '--', os: String(device.os_version || '--').slice(0, 22),
-      status: status.charAt(0).toUpperCase() + status.slice(1),
-      seen: device.last_seen ? ago(Math.max(0, Math.floor(now - Date.parse(device.last_seen) / 1000))) : 'never',
-      scan: ['Windows', 'Mac'].includes(device.platform_name) ? scanText(scanByHost[device.device_id], now) : '',
-      sensor: short || '--', channel: channel ? channel[0] : '', sensor_state: state,
-      prevention: policy.total ? `${policy.on}/${policy.total}` : '--',
-      uninstall: updatePolicy.uninstall_protection === 'ENABLED' ? 'On' : 'Off',
-      alerts: hostAlerts.length, open: hostOpen,
-      attention: status.toLowerCase() !== 'online' || hostOpen > 0 || state === 'Update pending',
-    });
-  }
-  const alertLines = openAlerts.slice(0, 3).map((alert) =>
-    `${String(alert.severity || 'Alert').toUpperCase()} · ${alert.host || 'host'} · ${alert.name || 'see the Falcon console'}`.slice(0, 70));
-  alertLines.push(...problems.slice(0, Math.max(0, 3 - alertLines.length)));
-  const count = openAlerts.length + problems.length;
-  const when = clockParts(nowDate, zone);
+    if (device.status && device.status !== 'normal') { status = device.status.replaceAll('_', ' '); problems.push(`${name} is ${status}`); }
+    return {
+      name: name.slice(0, 22), platform, os: String(device.os_version || '--').slice(0, 22), status: capital(status),
+      seen: device.last_seen ? ago(Date.parse(device.last_seen), now) : 'never',
+      sensor: sensor || '--', channel: channelOf(builds, platform, sensor), sensor_state: state,
+      prevention: prevention(preventionPolicies[prevented?.policy_id]), uninstall: update?.uninstall_protection === 'ENABLED' ? 'On' : 'Off',
+      scan: ['Windows', 'Mac'].includes(platform) ? scanText(scans, device.device_id, now) : '', // Falcon scans no Linux host on demand
+      alerts: own.length, open: ownOpen, attention: status !== 'online' || ownOpen > 0 || state === 'Update pending',
+    };
+  });
+
+  const troubles = [...open.map((alert) => `${String(alert.severity_name || 'Alert').toUpperCase()} · ${alert.device?.hostname || 'host'} · ${
+    alert.display_name || alert.name || 'see the Falcon console'}`.slice(0, 70)), ...problems];
   return {
-    host_name: 'CrowdStrike', updated_at: when.clock, updated_epoch: now, updated_stamp: when.stamp,
-    cs_ready: true, hosts_total: sorted.length,
-    hosts_online: sorted.filter((device) => online[device.device_id] === 'online').length,
-    alerts_open: openAlerts.length, alerts_30d: (alertIds.meta && alertIds.meta.pagination && alertIds.meta.pagination.total) ?? alerts.length,
+    updated_at: new Intl.DateTimeFormat('en-US', { timeZone: user?.time_zone_iana || 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now),
+    hosts: hosts.slice(0, MAX_COLUMNS), hosts_total: hosts.length, hosts_online: Object.values(online).filter(({ state }) => state === 'online').length,
     sensors_on_target: hosts.filter((host) => ['On target', 'No target'].includes(host.sensor_state)).length,
-    api_errors: [...new Set(errors)].sort().join(', ').slice(0, 60),
-    hosts: hosts.slice(0, 4),
-    alert_active: count > 0,
-    alert_title: count ? (openAlerts.length ? `${openAlerts.length} OPEN CROWDSTRIKE ALERT${openAlerts.length !== 1 ? 'S' : ''}` : 'CROWDSTRIKE SENSOR PROBLEM') : '',
-    alert_lines: alertLines, alert_more: Math.max(0, count - alertLines.length),
+    alerts_open: open.length, alerts_30d: alertAnswer.meta?.pagination?.total ?? alerts.length,
+    api_errors: [...failed].sort().join(', '),
+    alert_title: open.length ? `${open.length} OPEN CROWDSTRIKE ALERT${open.length > 1 ? 'S' : ''}` : problems.length ? 'CROWDSTRIKE SENSOR PROBLEM' : '',
+    alert_lines: troubles.slice(0, 3), alert_more: Math.max(0, troubles.length - 3),
   };
 }

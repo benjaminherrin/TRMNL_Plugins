@@ -1,10 +1,9 @@
-// Run inside the local check container (check_layouts.sh): open each LaraPaper render in the container's Chromium and
-// measure it. A render fails on leaked template text, text cut off by the view or by a box that hides overflow (an
-// ellipsis is allowed), or less than 4 px under the lowest text.
+// Run inside the check container: opens each render in the container's Chromium and measures it. A render fails on leaked template
+// text, on text cut off by the view or by a box that hides overflow (an ellipsis is allowed), or with too little room under it.
 import puppeteer from '/var/www/html/node_modules/puppeteer/lib/puppeteer/puppeteer.js';
 import fs from 'node:fs';
 
-const out = '/tmp/lpcheck/out';
+const out = '/tmp/lpcheck/out', NEED = 4; // px under the lowest text
 const index = JSON.parse(fs.readFileSync(`${out}/index.json`, 'utf8'));
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 const page = await browser.newPage();
@@ -40,18 +39,13 @@ function measure() {
       if (style.overflowX !== 'visible' || style.overflowY !== 'visible') { clip = a.getBoundingClientRect(); break; }
     }
     const box = clip ?? vb, where = clip ? 'cut' : 'outside the view';
-    const past = r.bottom > Math.min(box.bottom, vb.bottom) + 2 || r.right > Math.min(box.right, vb.right) + 2 || r.left < vb.left - 2 || r.top < vb.top - 2;
+    const past = r.bottom > Math.min(box.bottom, vb.bottom) + 2 || r.right > Math.min(box.right, vb.right) + 2 || r.left < vb.left - 2
+      || r.top + r.height / 10 < vb.top - 2; // a font's line is empty above its letters
     const sideOnly = r.bottom <= Math.min(box.bottom, vb.bottom) + 2 && clip && clip.right <= vb.right + 2;
     if (past && !(ellipsis && sideOnly)) cut.push(`${where}: ${t}`);
   }
-  const above = texts.map((x) => x.r).filter((r) => r.bottom <= floor + 2).sort((a, b) => a.top - b.top);
-  let rows = 0, band = -Infinity;
-  for (const r of above) {
-    if (r.top >= band - 2) { rows += 1; band = r.bottom; } else band = Math.max(band, r.bottom);
-  }
-  const low = Math.max(vb.top, ...above.map((r) => r.bottom));
-  const spare = Math.round((floor - low) / scale);
-  return { spare, rows, need: 4, leaked, cut: cut.slice(0, 3), cuts: cut.length };
+  const low = Math.max(vb.top, ...texts.map(({ r }) => r.bottom).filter((bottom) => bottom <= floor + 2));
+  return { spare: Math.round((floor - low) / scale), leaked, cut: cut.slice(0, 3), cuts: cut.length };
 }
 
 for (const item of index) {
@@ -71,11 +65,11 @@ await browser.close();
 // views of these plugins; the rest is only reported.
 const ALL_VIEWS = ['calendar', 'tessie', 'weather', 'weather-webhook'];
 const inScope = (r) => r.key.endsWith('__full') || r.key.includes('__frame__') || ALL_VIEWS.includes(r.key.split('__')[0]);
-const failed = (r) => inScope(r) && (r.error || r.leaked || r.cuts || r.spare < r.need);
+const failed = (r) => inScope(r) && (r.error || r.leaked || r.cuts || r.spare < NEED);
 fs.writeFileSync(`${out}/measure.json`, JSON.stringify(results, null, 1));
 for (const r of results.filter((x) => failed(x) || (!inScope(x) && (x.leaked || x.cuts)))) {
   const why = r.error ? r.error : [r.leaked && 'template text shows', r.cuts && `${r.cuts} cut: ${r.cut.join('; ')}`,
-    r.spare < r.need && `${r.spare} px under the last row, ${r.need} needed`].filter(Boolean).join(' · ');
+    r.spare < NEED && `${r.spare} px under the last row, ${NEED} needed`].filter(Boolean).join(' · ');
   console.log(`${failed(r) ? 'FAIL' : 'note (out of scope)'} ${r.key}: ${why}`);
 }
 console.log(`${results.length} renders measured, ${results.filter(failed).length} failed`);

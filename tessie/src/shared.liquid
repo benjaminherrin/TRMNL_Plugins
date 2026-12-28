@@ -64,12 +64,13 @@ Times are shown as ages (trmnl.system.timestamp_utc minus the data's own time), 
   {%- assign hours_left = minutes | divided_by: 60 -%}
   {%- assign minutes_left = minutes | modulo: 60 -%}
   {%- assign rate = cs.charge_rate | default: 0 | times: dist_factor | round -%}
-  {%- capture charge_detail -%}{{ cs.charger_power | default: 0 }} kW · +{{ rate }} {{ dist_unit }}/h{% if minutes > 0 %} · {% if hours_left > 0 %}{{ hours_left }}h {% endif %}{{ minutes_left }}m to {{ limit }}%{% endif %}{%- endcapture -%}
-  {%- comment -%} The same in parts, for rows: power and rate, and the time Tessie estimates to the limit. {%- endcomment -%}
+  {%- comment -%} Its power and rate, the time Tessie estimates to the limit, and both in one line (charge_detail). {%- endcomment -%}
   {%- capture charge_power_text -%}{{ cs.charger_power | default: 0 }} kW · +{{ rate }} {{ dist_unit }}/h{%- endcapture -%}
+  {%- assign charge_detail = charge_power_text -%}
   {%- if minutes > 0 -%}
     {%- capture charge_eta_text -%}{% if hours_left > 0 %}{{ hours_left }}h {% endif %}{{ minutes_left }}m{%- endcapture -%}
     {%- capture charge_eta_name -%}TIME TO {{ limit }}%{%- endcapture -%}
+    {%- capture charge_detail -%}{{ charge_power_text }} · {{ charge_eta_text }} to {{ limit }}%{%- endcapture -%}
   {%- endif -%}
 {%- endif -%}
 
@@ -399,16 +400,13 @@ document it: every pair of codes below was requested and drawn (2026-12), and a 
 {%- endif -%}
 
 {%- comment -%}
-The half and quadrant views (mashups, and a remix's smaller sections on the X, 2026-12-22), in the
-full view's manner: the battery outlined, the other readings plain under a rule, as many as the box holds. Each view
-lays these parts out for its own shape (ts-h: side by side; ts-v: stacked; ts-q: the battery and one line).
+The Dashboard layout's half and quadrant views, in the full view's manner: the battery outlined, as many other readings as the box
+holds plain under a rule. Each view lays these parts out for its own shape: ts-h side by side, ts-v stacked, ts-q the smallest.
 {%- endcomment -%}
 {%- capture ts_style -%}
 <style>
-  /* The column ends a fixed margin above the title bar for TRMNL's taller fonts (4 px a text row plus 12;
-     these views have at most ten rows). */
-  .ts { width: 100%; height: calc(100% - 52px); display: flex; gap: 12px; min-height: 0; }
-  .screen--lg .ts { height: calc(100% - 52px); gap: 16px; container-type: size; container-name: ts; }
+  .ts { width: 100%; height: calc(100% - 52px); display: flex; gap: 12px; min-height: 0; }  /* a margin above the title bar */
+  .screen--lg .ts { gap: 16px; }
   .ts-box { box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0;
     padding: 6px 10px; border: 2px solid #000; border-radius: 12px; }
   .screen--lg .ts-box { gap: 6px; padding: 12px 18px; border: 3px solid #000; border-radius: 22px; }
@@ -425,23 +423,6 @@ lays these parts out for its own shape (ts-h: side by side; ts-v: stacked; ts-q:
   .screen--lg .ts-card { gap: 4px; padding-top: 8px; border-top-width: 3px; }
   .ts-card > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ts-card .label--inverted { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
-  /* One line in place of the readings where none fit (the OG's quadrant, a remix's small sections). */
-  .ts-line { display: none; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* The battery box reads its own width on the X: in a narrow one the figure is smaller and the charge status goes under
-     it, rather than the figure running out of the box. */
-  .screen--lg .ts-box { container-type: inline-size; container-name: tsbox; }
-  @container tsbox (max-width: 380px) {
-    .screen--lg .ts-top { flex-wrap: wrap; row-gap: 0; }
-    .screen--lg .ts-top > .value { font-size: 72px !important; line-height: 1 !important; }
-    .screen--lg .ts-top > :last-child { flex-basis: 100%; text-align: left; }
-  }
-  /* A short section: the figure smaller still, the charge status beside it again. */
-  @container ts (max-height: 300px) {
-    .screen--lg .ts-box { padding: 8px 14px; gap: 4px; }
-    .screen--lg .ts-top { flex-wrap: nowrap; }
-    .screen--lg .ts-top > .value { font-size: 64px !important; line-height: 1 !important; }
-    .screen--lg .ts-top > :last-child { flex-basis: auto; text-align: right; font-size: 18px !important; }
-  }
 </style>
 {%- endcapture -%}
 {%- capture ts_battery -%}
@@ -452,11 +433,8 @@ lays these parts out for its own shape (ts-h: side by side; ts-v: stacked; ts-q:
 {% render 'battery_bar', size: "progress-bar--small lg:progress-bar--base", range: range, dist_unit: dist_unit, limit: limit, battery: battery %}
 {% if charge_detail != "" %}<span class="label label--small lg:label--base ts-detail" data-clamp="1">{{ charge_detail }}</span>{% endif %}
 {%- endcapture -%}
-{%- capture ts_line -%}
-<span class="label label--base lg:label--large ts-line">{% if locked %}Locked{% else %}<span class="label--inverted">UNLOCKED</span>{% endif %}{% if open_count > 0 %} · {{ open_text }}{% elsif sentry %} · Sentry on{% endif %}{% if show_location and place != "" %} · {{ place }}{% endif %}</span>
-{%- endcapture -%}
 {%- capture ts_security -%}
-<div class="ts-card ts-security">
+<div class="ts-card">
   <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">SECURITY</span>
   {% if locked %}<span class="value value--xsmall lg:value--small">Locked</span>{% else %}<span><span class="label label--base lg:label--large label--inverted">UNLOCKED</span></span>{% endif %}
   {%- comment -%} What is open, when anything is, in place of Sentry (a narrow card cut it to "…"). {%- endcomment -%}
@@ -464,7 +442,7 @@ lays these parts out for its own shape (ts-h: side by side; ts-v: stacked; ts-q:
 </div>
 {%- endcapture -%}
 {%- capture ts_climate -%}
-<div class="ts-card ts-climate">
+<div class="ts-card">
   <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">CLIMATE{% if outside != "" %} · {{ outside }}° OUT{% endif %}</span>
   <span class="value value--xsmall lg:value--small value--tnums">{% if inside != "" %}{{ inside }}° inside{% else %}No reading{% endif %}</span>
   <span class="description">{{ climate_text }}</span>
@@ -472,7 +450,7 @@ lays these parts out for its own shape (ts-h: side by side; ts-v: stacked; ts-q:
 {%- endcapture -%}
 {%- capture ts_location -%}
 {% if show_location %}
-<div class="ts-card ts-location">
+<div class="ts-card">
   <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">LOCATION</span>
   <span class="value value--xsmall lg:value--small">{% if place != "" %}{{ place }}{% else %}Unknown{% endif %}</span>
   {% if address != "" %}<span class="description">{{ address }}</span>{% endif %}
@@ -480,7 +458,7 @@ lays these parts out for its own shape (ts-h: side by side; ts-v: stacked; ts-q:
 {% endif %}
 {%- endcapture -%}
 {%- capture ts_drive -%}
-<div class="ts-card ts-drive">
+<div class="ts-card">
   <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">LAST DRIVE</span>
   {% if has_drive %}
   <span class="value value--xsmall lg:value--small value--tnums">{{ drive_distance }} {{ dist_unit }}</span>
@@ -491,16 +469,15 @@ lays these parts out for its own shape (ts-h: side by side; ts-v: stacked; ts-q:
 </div>
 {%- endcapture -%}
 {%- comment -%}
-The X under LaraPaper: TRMNL's own servers mark the X's screen `screen--lg`, which the X rules here and the framework's
-`lg:` classes need; LaraPaper marks it only `screen--v2`. This adds the class on the X when its scale is regular or
-smaller (set in LaraPaper's device settings), as TRMNL draws it; at LaraPaper's default (xxlarge) the text is already
-larger and the X rules would overflow, so nothing changes there. The same in every plugin's shared.liquid.
+The X under LaraPaper: the X's rules and the framework's `lg:` classes need the class `screen--lg`, which TRMNL's own servers add
+and LaraPaper does not. This adds it when the X's scale is regular or smaller (LaraPaper's device settings), as TRMNL draws it. At
+LaraPaper's default (xxlarge) the text is already larger and those rules would overflow. The same in every plugin's shared.liquid.
 {%- endcomment -%}
-<script data-lp-lg-shim>(function () { var s = (document.currentScript && document.currentScript.closest('.screen')) || document.querySelector('.screen');
+<script>(function () { var s = (document.currentScript && document.currentScript.closest('.screen')) || document.querySelector('.screen');
   if (s && s.classList.contains('screen--v2') && !/\bscreen--scale-(large|xlarge|xxlarge)\b/.test(s.className)) s.classList.add('screen--lg'); })();</script>
 {%- comment -%}
 A 1-bit screen's pixel font breaks up when a text starts between two pixels (thin or missing strokes): moves each text
-there to a whole pixel, once now and once loaded. The same in the Calendar, Tessie and CrowdStrike plugins.
+there to a whole pixel, once now and once loaded. The same in Calendar, CrowdStrike and Tessie.
 {%- endcomment -%}
 {%- capture whole_pixels -%}
 <script>(function () {
@@ -519,18 +496,16 @@ there to a whole pixel, once now and once loaded. The same in the Calendar, Tess
   {{ no_data | replace: 'class="layout ', 'class="layout tf-standard ' }}
 {% else %}
 {%- comment -%}
-TRMNL OG and X (landscape and portrait): each Layout choice as sections on a grid, the battery outlined and the rest
-plain under a rule, on a grid that fills the screen's height less a fixed margin at the bottom for TRMNL's taller
-fonts; each row of cards takes an equal share, never less than its content. In portrait the
-cards stack in one or two columns. The Frame hides these and draws its own view below.
+TRMNL OG and X: each Layout choice as sections on a grid that fills the screen's height less a margin at the bottom, each row of
+cards an equal share, never less than its content. The battery is outlined, the rest plain under a rule. In portrait the cards
+stack in one or two columns. The Frame hides these and draws its own view (full.liquid).
 {%- endcomment -%}
 <style>
   .tc-wrap { width: 100%; height: calc(100% - 64px); }
   .screen--lg .tc-wrap { height: calc(100% - 72px); }
   .tc-grid { display: grid; gap: 8px 16px; width: 100%; height: 100%; grid-auto-rows: minmax(min-content, 1fr); }
   .screen--lg .tc-grid { gap: 16px 32px; }
-  /* Sections are plain: a rule above the label, no box (2026-12-20: not everything a tile). Only the
-     main figure (tc-box: the battery) is outlined. */
+  /* A section has a rule above its label and no box; only the battery (tc-box) is outlined. */
   .tc-card { box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px;
     padding: 4px 0 0; border-top: 2px solid #000; }
   .screen--lg .tc-card { gap: 6px; padding-top: 10px; border-top-width: 3px; }
@@ -562,61 +537,6 @@ cards stack in one or two columns. The Frame hides these and draws its own view 
   .screen--portrait .tc-two { grid-template-columns: 1fr; }
   .tc-trip-left { display: grid; gap: inherit; grid-template-rows: auto minmax(min-content, 1fr); }
   .tc-trip-left > :only-child { grid-row: span 2; }
-  .screen--portrait .tc-trip-left { grid-template-columns: 1fr 1fr; grid-template-rows: auto; }
-  /* Flexible (the X only): a remix draws the full view in a section of its own size, at full type size, so the view
-     reads its own box (container queries) and, in a short or narrow section, keeps what matters most: the battery
-     first. The rules carry .screen--lg .tf-standard to outrank the X's own. */
-  .screen--lg .tf-standard { container-type: size; container-name: tc; }
-  @container tc (max-height: 520px) {
-    .screen--lg .tf-standard .tc-dash { grid-template-rows: repeat(3, minmax(min-content, 1fr)); }
-    .screen--lg .tf-standard .tc-dash .tc-battery { grid-row: span 3; }
-    .screen--lg .tf-standard .tc-dash .tc-wide, .screen--lg .tf-standard .tc-focus .tc-small { display: none; }
-    .screen--lg .tf-standard .tc-focus { grid-template-rows: minmax(min-content, 1fr); }
-    .screen--lg .tf-standard .tc-focus .tc-hero > .value { font-size: 190px; line-height: 1; }
-    .screen--lg .tf-standard .tc-rows > div:nth-child(n+5) { display: none; }
-    .screen--lg .tf-standard .tc-two .tc-rows > div { padding: 2px 0; }
-  }
-  @container tc (max-width: 760px) {
-    .screen--lg .tf-standard .tc-dash { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(3, minmax(min-content, 1fr)); }
-    .screen--lg .tf-standard .tc-dash .tc-battery { grid-row: span 3; grid-column: auto; }
-    .screen--lg .tf-standard .tc-dash .tc-battery > .value { font-size: 104px; line-height: 1; }
-    .screen--lg .tf-standard .tc-dash .tc-drive, .screen--lg .tf-standard .tc-dash .tc-tires,
-    .screen--lg .tf-standard .tc-dash .tc-odo, .screen--lg .tf-standard .tc-dash .tc-wide { display: none; }
-    .screen--lg .tf-standard .tc-focus .tc-hero > .value { font-size: 170px; line-height: 1; }
-    .screen--lg .tf-standard .tc-two { grid-template-columns: minmax(0, 1fr); }
-    .screen--lg .tf-standard .tc-rows > div:nth-child(n+5) { display: none; }
-    .screen--lg .tf-standard .tc-two .tc-rows > div { padding: 2px 0; }
-    .screen--lg .tf-standard .tc-trip-left > .tc-card:not(.tc-box) { display: none; }
-  }
-  /* The whole X turned to portrait: as narrow as those sections but tall, so everything stays, as on the OG. */
-  @container tc (min-width: 600px) and (max-width: 760px) and (min-height: 800px) {
-    .screen--portrait.screen--lg .tf-standard .tc-dash { grid-template-rows: auto repeat(3, minmax(min-content, 1fr)) auto; }
-    .screen--portrait.screen--lg .tf-standard .tc-dash .tc-battery { grid-row: auto; grid-column: span 2; }
-    .screen--portrait.screen--lg .tf-standard .tc-dash .tc-drive, .screen--portrait.screen--lg .tf-standard .tc-dash .tc-tires,
-    .screen--portrait.screen--lg .tf-standard .tc-dash .tc-odo, .screen--portrait.screen--lg .tf-standard .tc-dash .tc-wide,
-    .screen--portrait.screen--lg .tf-standard .tc-rows > div, .screen--portrait.screen--lg .tf-standard .tc-trip-left > .tc-card:not(.tc-box) { display: flex; }
-  }
-  @container tc (max-width: 760px) and (max-height: 520px) {
-    .screen--lg .tf-standard .tc-two > .tc-card:last-child:not(:only-child) { display: none; }
-  }
-  @container tc (max-height: 400px) {
-    .screen--lg .tf-standard .tc-dash { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(min-content, 1fr); }
-    .screen--lg .tf-standard .tc-dash .tc-battery { grid-row: auto; }
-    .screen--lg .tf-standard .tc-dash .tc-battery > .value { font-size: 96px; line-height: 1; }
-    .screen--lg .tf-standard .tc-dash .tc-battery > .label:last-child { display: none; }
-    .screen--lg .tf-standard .tc-dash > .tc-card:not(.tc-battery):not(.tc-security):not(.tc-climate) { display: none; }
-    .screen--lg .tf-standard .tc-focus .tc-hero > .value { font-size: 120px; }
-    .screen--lg .tf-standard .tc-focus .tc-hero > .label { display: none; }
-    .screen--lg .tf-standard .tc-rows > div:nth-child(n+4) { display: none; }
-    .screen--lg .tf-standard .tc-trip-left > .tc-card:not(.tc-box) { display: none; }
-    .screen--lg .tf-standard .tc-trip-left .tc-rows { display: none; }
-  }
-  @container tc (max-height: 400px) and (max-width: 760px) {
-    .screen--lg .tf-standard .tc-dash { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .screen--lg .tf-standard .tc-dash .tc-climate { display: none; }
-    /* The charge line ("Not plugged in", "Plugged in, not charging") on one line under the battery bar. */
-    .screen--lg .tf-standard .tc-dash .tc-battery > .title { font-size: 24px !important; line-height: 1.2 !important; }
-  }
 </style>
 {% case style %}
 {% when "battery" %}
@@ -718,24 +638,24 @@ cards stack in one or two columns. The Frame hides these and draws its own view 
     <span class="title title--base lg:title--large">{{ charge_status }}</span>
     {% if charge_detail != "" %}<span class="label label--base lg:label--large">{{ charge_detail }}</span>{% endif %}
   </div>
-  <div class="tc-card tc-security">
+  <div class="tc-card">
     <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">SECURITY</span>
     {% if locked %}<span class="value value--small lg:value--base">Locked</span>{% else %}<span class="label label--large lg:label--xlarge label--inverted">UNLOCKED</span>{% endif %}
     <span class="description lg:description--large" data-clamp="1">{% if sentry %}Sentry on{% else %}Sentry off{% endif %} · {% if open_count > 0 %}<span class="label label--inverted">{{ open_text }}</span>{% else %}{{ open_text }}{% endif %}</span>
   </div>
-  <div class="tc-card tc-climate">
+  <div class="tc-card">
     <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">CLIMATE{% if outside != "" %} · {{ outside }}° OUTSIDE{% endif %}</span>
     <span class="value value--small lg:value--base value--tnums">{% if inside != "" %}{{ inside }}° inside{% else %}No reading{% endif %}</span>
     <span class="description lg:description--large">{{ climate_text }}</span>
   </div>
   {% if show_location %}
-  <div class="tc-card tc-location">
+  <div class="tc-card">
     <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">LOCATION</span>
     <span class="value value--small lg:value--base" data-clamp="1">{% if place != "" %}{{ place }}{% else %}Unknown{% endif %}</span>
     {% if address != "" %}<span class="description lg:description--large" data-clamp="1">{{ address }}</span>{% endif %}
   </div>
   {% endif %}
-  <div class="tc-card tc-drive">
+  <div class="tc-card">
     <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">LAST DRIVE</span>
     {% if has_drive %}
     <span class="value value--small lg:value--base value--tnums">{{ drive_distance }} {{ dist_unit }}</span>
@@ -744,7 +664,7 @@ cards stack in one or two columns. The Frame hides these and draws its own view 
     <span class="value value--small lg:value--base">None yet</span>
     {% endif %}
   </div>
-  <div class="tc-card tc-tires">
+  <div class="tc-card">
     <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">TIRES · {{ pressure_unit | upcase }} · FRONT, REAR</span>
     {% if has_tires %}
     <div class="tc-pair"><span class="value value--small lg:value--base value--tnums">{{ tire_fl }} · {{ tire_fr }}</span><span class="value value--small lg:value--base value--tnums">{{ tire_rl }} · {{ tire_rr }}</span></div>
@@ -752,7 +672,7 @@ cards stack in one or two columns. The Frame hides these and draws its own view 
     <span class="value value--small lg:value--base">No reading</span>
     {% endif %}
   </div>
-  <div class="tc-card tc-odo">
+  <div class="tc-card">
     <span class="label label--small lg:label--base text--bold label--gray 1bit:text--black">ODOMETER</span>
     <span class="value value--small lg:value--base value--tnums">{% if odometer != "" %}{{ odometer }} {{ dist_unit }}{% else %}No reading{% endif %}</span>
     {% if health_percent != "" %}<span class="description lg:description--large">Battery health {{ health_percent }}%</span>{% endif %}
@@ -770,12 +690,11 @@ cards stack in one or two columns. The Frame hides these and draws its own view 
 {%- capture lp_full_title -%}{% render 'title_bar', car_name: car_name, status_line: status_line %}{{ whole_pixels }}
 {%- endcapture -%}
 {%- comment -%}
-The Frame's split views: a half or a quarter of its 2560 by 1440 has about as many pixels as a whole OG or X, so each
-shows the plugin's full layout (lp_full, which full.liquid shows on every other screen), drawn as an X screen
-(screen--v2 screen--lg, at least 1040 by 780, in the slot's shape) in an iframe, zoomed to fill the slot. An iframe,
-not a nested screen: the framework's rules for the slot (its layout's height and padding, its small title bar) reached
-into a nested screen, and LaraPaper strips a view class out of plugin markup. The same in every
-plugin's shared.liquid.
+The Frame's split views: a half or a quarter of its 2560 by 1440 has about as many pixels as a whole OG or X, so each shows the
+plugin's full layout (lp_full, and lp_full_title where full.liquid adds the title bar itself), drawn as an X screen of at least
+1040 by 780 in the slot's shape, zoomed to fill the slot. So does the full view of a plugin without a design for the Frame. An
+iframe, not a nested screen: the framework's rules for the slot would reach into that, and LaraPaper strips a view class out of
+plugin markup. The same in every plugin's shared.liquid.
 {%- endcomment -%}
 {%- capture lp_frame_split -%}
 <style>

@@ -1,4 +1,4 @@
-// One contact sheet per plugin: devices down, views across, each render scaled to 420 px wide.
+// Run inside the check container: one contact sheet per plugin, devices down, views across, each render scaled to 420 px wide.
 import puppeteer from '/var/www/html/node_modules/puppeteer/lib/puppeteer/puppeteer.js';
 import fs from 'node:fs';
 const out = '/tmp/lpcheck/out', devices = ['og_png', 'og_plus', 'v2', 'v2_default', 'frame'], sizes = ['full', 'half_horizontal', 'half_vertical', 'quadrant'];

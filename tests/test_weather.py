@@ -11,39 +11,27 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+import transforms
+from transforms import NODE, ROOT, sample
+
 sys.path.insert(0, str(ROOT / "weather-webhook"))
 import weatherkit_sender  # noqa: E402
 
-NODE, OPENSSL = shutil.which("node"), shutil.which("openssl")
+OPENSSL = shutil.which("openssl")
 WEBHOOK = ROOT / "weather-webhook"
 SETTINGS = json.loads((WEBHOOK / "weatherkit.example.json").read_text(encoding="utf-8"))
 ANSWERS = json.loads((WEBHOOK / "tests" / "weatherkit_answers.json").read_text(encoding="utf-8"))
 NOW = datetime(2026, 5, 14, 20, 20, tzinfo=timezone.utc)
-RUNNER = """
-const { file, input, now } = JSON.parse(process.argv[1]);
-const code = (await import('node:fs')).readFileSync(file, 'utf8');
-console.log(JSON.stringify(new Function(`${code}\\nreturn run;`)()(input, new Date(now))));
-"""
-
-
-def sample(name):
-    folder = ROOT / "weather" / "tests" / "samples" / name
-    settings, data = (json.loads((folder / f"{part}.json").read_text(encoding="utf-8")) for part in ("settings", "data"))
-    return settings, data
 
 
 def transform(settings, data):
-    given = {"file": str(ROOT / "weather" / "src" / "transform.js"), "now": settings.get("now", "2026-12-27T22:20:00Z"),
-             "input": {**data, "trmnl": {"plugin_settings": {"custom_fields_values": settings}}}}
-    result = subprocess.run([NODE, "--input-type=module", "-e", RUNNER, json.dumps(given)], check=True, capture_output=True, text=True)
-    return json.loads(result.stdout)
+    return transforms.run("weather", settings, data, settings.get("now", "2026-12-27T22:20:00Z"))["output"]
 
 
 @unittest.skipUnless(NODE, "Node.js is needed to run the Weather's transform")
 class OpenMeteoTest(unittest.TestCase):
     def test_places_hours_days_and_alerts(self):
-        found = transform(*sample("default"))
+        found = transform(*sample("weather"))
         self.assertEqual(["Buffalo", "Chicago", "Seattle"], [place["name"] for place in found["places"]])
         self.assertEqual(("F", "mph", "3:15 pm", "Open-Meteo.com"), tuple(found[key] for key in ("units", "speed", "updated", "source")))
         buffalo = found["places"][0]
@@ -54,27 +42,27 @@ class OpenMeteoTest(unittest.TestCase):
         self.assertEqual("partly-night", found["places"][1]["hours"][-1]["i"])
 
     def test_an_hours_rain_is_what_falls_after_it(self):  # Open-Meteo's is what fell before it
-        settings, data = sample("default")
+        settings, data = sample("weather")
         hourly, hours = data["IDX_0"]["data"][0]["hourly"], transform(settings, data)["places"][0]["hours"]
         self.assertEqual(("3p", hourly["precipitation_probability"][1], '0.01"'), (hours[0]["h"], hours[0]["p"], hours[0]["a"]))
         self.assertEqual((hourly["precipitation_probability"][12], ""), (hours[11]["p"], hours[11]["a"]))
 
     def test_one_place_outside_the_united_states(self):
-        found = transform(*sample("metric"))
+        found = transform(*sample("weather", "metric"))
         self.assertEqual(("C", "km/h", 1), (found["units"], found["speed"], len(found["places"])))
         paris = found["places"][0]
         self.assertEqual(([], {}, "0.8 mm"), (paris["alerts"], paris["map"], paris["hours"][0]["a"]))
 
     def test_says_why_there_is_no_weather(self):
-        settings, data = sample("default")
-        for places, answer, words in (("", {"error": "Failed to fetch data"}, "Enter a place"), ("Buffalo", data, "Enter a place"),
+        settings, data = sample("weather")
+        for places, answer, words in ((None, {"error": "Failed to fetch data"}, "Enter a place"), ("Buffalo", data, "Enter a place"),
                                       (settings["place_list"], {"IDX_0": {"error": "Failed to fetch data"}}, "Open-Meteo did not answer")):
             found = transform({**settings, "place_list": places}, answer)
             self.assertEqual([], found["places"])
             self.assertIn(words, found["problem"])
 
     def test_reads_the_places_as_the_polled_addresses_do(self):
-        settings, data = sample("metric")
+        settings, data = sample("weather", "metric")
         found = transform({**settings, "place_list": "\r\nnot a place\r\n Paris, France , 48.8566 , 2.3522 \r\n"}, data)
         self.assertEqual(["Paris, France"], [place["name"] for place in found["places"]])
 
@@ -93,9 +81,19 @@ class WeatherKitTest(unittest.TestCase):
         self.assertEqual(("C", "km/h", "10:20 pm", ["Paris"], 15), (made["units"], made["speed"], made["updated"],
                                                                      [place["name"] for place in made["places"]], made["places"][0]["temp"]))
 
+    def test_the_two_most_severe_alerts_each_once(self):
+        def alert(name, severity, ends="2026-05-15T01:20:00Z"):
+            return {"description": name, "severity": severity, "expireTime": ends}
+
+        found = weatherkit_sender.alerts_of({"weatherAlerts": {"alerts": [
+            alert("Wind Advisory", "minor"), alert("Tornado Warning", "Extreme"), alert("Tornado Warning", "Extreme"),
+            alert("Flood Watch", "Severe"), alert("Ended", "Extreme", "2026-05-14T19:20:00Z"), {}]}}, NOW)
+        self.assertEqual([{"text": "Tornado Warning", "severity": "extreme"}, {"text": "Flood Watch", "severity": "severe"}], found)
+        self.assertEqual([], weatherkit_sender.alerts_of({}, NOW))
+
     @unittest.skipUnless(NODE, "Node.js is needed to run the Weather's transform")
     def test_both_plugins_get_the_same_format(self):
-        settings, data = sample("default")
+        settings, data = sample("weather")
         meteo, kit = transform(settings, data), weatherkit_sender.payload(SETTINGS, ANSWERS, NOW)
         self.assertEqual(set(meteo), set(kit))
         ours, theirs = meteo["places"][0], kit["places"][0]

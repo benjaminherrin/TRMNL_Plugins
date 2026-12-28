@@ -1,28 +1,23 @@
 {{ lp_full }}
 {%- comment -%}
-The TRMNL Frame (31.5", 2560 by 1440 at about 93 pixels an inch, six colours: black, white, red, green, blue, yellow):
-one design for every Layout choice, read from across a room, after TRMNL's own Frame pictures: a wide picture band on
-top (Tesla's render of the car, dithered by image-dither), and below it one quiet row: the charge as a very large figure
-over a slim gauge with the charge limit, the car's name and its lock state in two large lines, then columns under thin
-rules (a small label, a bold value, a light note). Red only for what needs attention. Shown only on the Frame
-(.screen--frame); every other screen keeps the layouts above, and the Frame hides them and the title bar. On a
-black-and-white Frame the colours become black (.screen--1bit). Fixed sizes suit one fixed screen (trmnlp lint leaves
-.screen--frame rules alone).
+The TRMNL Frame (31.5", 2560 by 1440, six colours), one design for every Layout choice, read from across a room: a wide band on
+top with Tesla's picture of the car (dithered by image-dither) and its name; below it the charge as a very large figure over a
+slim gauge with the charge limit, the lock state and what is open or charging, then columns under thin rules (a small label, a
+bold value, a light note). Red only for what needs attention. Only on the Frame (.screen--frame), which hides the layouts above
+and the title bar.
 {%- endcomment -%}
 <style>
   .tf { display: none; }
-  .screen--frame .tf-standard:not(.lp-vs *), .screen--frame .tf ~ .title_bar { display: none; }
+  .screen--frame .tf-standard, .screen--frame .tf ~ .title_bar { display: none; }
   .screen--frame .tf { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 44px;
     padding: 64px 72px 60px; box-sizing: border-box; color: #000;
     font-family: var(--framework-typeface, "Inter Variable"), "Inter Variable", Inter, sans-serif; -webkit-font-smoothing: antialiased; }
-  /* A line that hides what overflows it is at least 1.25 times its type tall, so the tails of g, y, p and q are not
-     cut (TRMNL's servers draw text taller than trmnlp; a car's name lost them at 1.02). */
+  /* A line that hides what overflows it is at least 1.25 times its type tall, so the tails of g, y, p and q are not cut. */
   /* The picture band: Tesla's 1920 by 1080 render, enlarged and moved so that the car, not the picture, is always the same
      size and in the same place: the bodies are drawn at different sizes (--s, and --x and --y, the car's middle in the
      picture; shared.liquid). */
-  /* Clipped at its bottom only (above the readings): on the top and sides the picture runs into the view's padding
-     to the screen's edges, so the car's shadow is not cut at the margin (2026-12-20; the
-     render is transparent and its shadow fades out past the band's right edge). */
+  /* Clipped at its bottom only (above the readings): on the top and sides the picture runs into the view's padding to the
+     screen's edges, so the car's shadow, which fades out past the band's right edge, is not cut at the margin. */
   .screen--frame .tf-band { flex: 1; min-height: 0; position: relative; overflow: visible; clip-path: inset(-400px -400px 0 -400px); }
   .screen--frame .tf-render { position: absolute; left: calc(50% + 206px); top: calc(50% - 6px); height: calc(150% * var(--s)); width: auto; max-width: none;
     transform: translate(calc(-1% * var(--x)), calc(-1% * var(--y))); }
@@ -33,8 +28,8 @@ black-and-white Frame the colours become black (.screen--1bit). Fixed sizes suit
   .screen--frame .tf-gauge { width: 100%; height: 36px; display: block; }
   .screen--frame .tf-title { display: flex; flex-direction: column; gap: 0; padding-top: 2px; width: 440px; }
   .screen--frame .tf-name, .screen--frame .tf-lock { font-size: 92px; font-weight: 500; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .screen--frame .tf-state + .tf-state { margin-top: 0; }
   .screen--frame .tf-state { font-size: 44px; line-height: 1.3; margin-top: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen--frame .tf-state + .tf-state { margin-top: 0; }
   .screen--frame .tf-cols { flex: 1; min-width: 0; display: grid; grid-template-columns: 27fr 24fr 36fr 28fr; gap: 36px; }
   .screen--frame .tf-col { min-width: 0; display: flex; flex-direction: column; gap: 2px; border-top: 5px solid #000; padding-top: 26px; }
   .screen--frame .tf-label { font-size: 46px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -47,19 +42,18 @@ black-and-white Frame the colours become black (.screen--1bit). Fixed sizes suit
   .screen--frame .tf-carname { position: absolute; top: 0; left: 0; z-index: 1; max-width: 70%; font-size: 200px; font-weight: 300; font-style: italic; line-height: 1.25;
     letter-spacing: -3px; padding-right: 0.12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .screen--frame .tf-empty { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 40px; }
-  /* Portrait: the band, the figure and the name, then the columns two by two. */
   /* Landscape: the name 40 px in from the band's top left corner. */
   .screen--frame:not(.screen--portrait) .tf-carname { top: 40px; left: 40px; }
-  /* A name over 12 characters ran across the car at 200 px: smaller, on two lines at most, clear of the car (left of
-     it in landscape). */
+  /* A name over 12 characters would run across the car: smaller, on two lines at most, clear of it. */
   .screen--frame .tf-carname--long { font-size: 112px; letter-spacing: -1px; white-space: normal; display: -webkit-box;
     -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 40%; }
   .screen--frame.screen--portrait .tf-carname--long { max-width: 100%; }
+  /* Portrait: the band, the figure and the name, then the columns two by two. */
   .screen--frame.screen--portrait .tf-row { flex-direction: column; gap: 56px; }
   .screen--frame.screen--portrait .tf-cols { width: 100%; grid-template-columns: 1fr 1fr; row-gap: 56px; }
   .screen--frame.screen--portrait .tf-render { left: 50%; top: calc(50% - 26px); height: auto; width: calc(112% * var(--s)); }
-  /* The six colours, pure, so the panel draws them without dithering; black on a black-and-white Frame. */
-  /* A darker green: drawn as green dotted with black (the page is dithered, image-dither). */
+  /* The Frame's own colours, drawn without dithering (black on a black-and-white Frame), but for the green: a darker one, which
+     the dithered page draws as green dotted with black. */
   .screen--frame .tf-good { fill: #00a000; }
   .screen--frame .tf-warn { fill: #ff0; }
   .screen--frame .tf-bad { fill: #f00; }
@@ -94,8 +88,8 @@ black-and-white Frame the colours become black (.screen--1bit). Fixed sizes suit
       <div class="tf-title">
         {% if locked %}<span class="tf-lock">Locked</span>{% else %}<span class="tf-lock tf-red">Unlocked</span>{% endif %}
         {% if open_count > 0 %}<span class="tf-state tf-red">{{ open_text }}</span>{% endif %}
-        {%- comment -%} While plugged in, the charging status (2026-12-20): bold while it charges,
-        with the rate (the power is in the Charging column); otherwise Charge complete, Plugged in, not charging, and so on. {%- endcomment -%}
+        {%- comment -%} While plugged in, the charging status: bold while it charges, with the rate (the power is in the Charging
+        column); otherwise Charge complete, Plugged in, not charging, and so on. {%- endcomment -%}
         {% if plugged %}<span class="tf-state tf-plug{% if charging %} tf-charging{% endif %}">{{ charge_status }}{% if charging %} · +{{ rate }} {{ dist_unit }}/h{% endif %}</span>{% endif %}
         <span class="tf-state">{{ car_state }}{% if car_state != "" and data_ago != "" %} · {% endif %}{{ data_ago }}</span>
         <span class="tf-state">Sentry {% if sentry %}on{% else %}off{% endif %}</span>
@@ -103,8 +97,7 @@ black-and-white Frame the colours become black (.screen--1bit). Fixed sizes suit
     </div>
     <div class="tf-cols">
       <div class="tf-col">
-        {%- comment -%} While it charges, the range stays (2026-12-20): the time to the limit and the
-        range, each at a smaller size so both fit the column. {%- endcomment -%}
+        {%- comment -%} While it charges: the time to the limit and the range, each at a smaller size so both fit the column. {%- endcomment -%}
         {% if charging %}
         <span class="tf-label">Charging</span>
         <span class="tf-value tf-small">{% if charge_eta_text %}{{ charge_eta_text }}{% else %}{{ cs.charger_power | default: 0 }} kW{% endif %}</span>

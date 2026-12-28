@@ -1,8 +1,8 @@
 # TRMNL Plugins for LaraPaper
 
 Plugins (recipes) for [LaraPaper](https://usetrmnl.github.io/larapaper/), the self-hosted TRMNL server, designed for
-the TRMNL OG and TRMNL X, with split views for the TRMNL Frame. Each gets its own data, so nothing else has to run (except
-for the optional WeatherKit version of Weather).
+the TRMNL OG and TRMNL X. On the TRMNL Frame, Tessie and Weather have a design of their own and the others show the X's
+layout. Each gets its own data, so nothing else has to run (except for the optional WeatherKit version of Weather).
 
 **Setup guides are in the [wiki](https://github.com/benjaminherrin/TRMNL_Plugins/wiki).**
 
@@ -57,7 +57,8 @@ must be on (`TRANSFORM_PROVIDER=local`).
   for Calendar, CrowdStrike and Weather).
 - `weather-webhook/`: Weather with WeatherKit: its `settings.yml`, links to Weather's layouts, and `weatherkit_sender.py`.
 - `<plugin>/tests/`: made-up data for the checks and previews.
-- `tests/`: checks of the plugins' data steps and settings (`python3 -m unittest discover -s tests`; Node.js for the transforms).
+- `tests/`: checks of the plugins' data steps and settings, and that the parts every plugin carries stay the same
+  (`python3 -m unittest discover -s tests`; Node.js for the transforms).
 - `scripts/build_zips.sh`: builds `dist/<plugin>.zip` for each plugin, as attached to the releases.
 - `scripts/check_layouts.sh`: renders every plugin in LaraPaper's own image (Podman), checks that everything fits, and
   draws the previews. The Tesla is a random model, color and wheels each time; it prints which, and `TESSIE_CAR` repeats one.

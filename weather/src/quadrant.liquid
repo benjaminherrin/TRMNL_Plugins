@@ -3,42 +3,21 @@
   {{ no_data }}
 {% else %}
 {%- comment -%}
-Quadrant (a mashup's quarter): Now outlined; on the X the next hours under it (every third hour, four of them: time,
-icon and feels-like temperature).
+Quadrant (a mashup's quarter): Now outlined, and the next hours under it (every third hour: time, icon and feels-like
+temperature).
 {%- endcomment -%}
 {% render 'sv_style' %}
 <style>
-  .wq { width: 100%; display: flex; flex-direction: column; gap: 10px; }
-  .screen--lg .wq { gap: 8px; }
+  /* Smaller than half the screen, read from closer: everything at 85 %. */
+  .wq { width: 100%; display: flex; flex-direction: column; gap: 10px; zoom: 0.85; }
+  .screen--lg .wq { gap: 8px; height: calc(100% - 40px); justify-content: center; }
   .screen--lg .wq .sv-hour .wx-icon { width: 30px; height: 30px; }
-  /* The OG's quarter is 400 by 240: a smaller temperature and icon leave room for TRMNL's taller fonts. */
-  .wq .sv-main .value { font-size: 44px !important; line-height: 1 !important; }
-  .wq .sv-main .wx-icon { width: 36px; height: 36px; }
-  .screen--lg .wq .sv-main .value { font-size: revert-layer !important; line-height: revert-layer !important; }
-  .screen--lg .wq .sv-main .wx-icon { width: 80px; height: 80px; }
-  .wq > .sv-part { display: none; }
-  .screen--lg .wq > .sv-part { display: flex; }
-  /* No chance of rain row: the quarter keeps room for TRMNL's taller fonts. */
+  /* The OG's quarter is 400 by 240: a smaller temperature and icon. */
+  .screen:not(.screen--lg) .wq .sv-main .value { font-size: 44px !important; line-height: 1 !important; }
+  .screen:not(.screen--lg) .wq .sv-main .wx-icon { width: 36px; height: 36px; }
+  /* No chance of rain, and with an alert no icons either. */
   .wq .sv-hour > :last-child { display: none; }
-  /* A narrow quarter (the X in portrait) puts the condition under the icon and temperature: beside them it was cut. */
-  .wq { container-type: inline-size; container-name: wq; }
-  @container wq (max-width: 440px) { .screen--lg .wq .sv-main { flex-wrap: wrap; row-gap: 2px; } .screen--lg .wq .sv-cond { flex-basis: 100%; } }
-  /* With an alert the next hours keep their times and temperatures, without icons. */
   .wq:has(.sv-now--alert) .sv-hour .wx-icon { display: none; }
-  /* A remix's sections on the X (about 340 by 254 measured): the view reads its own height too;
-     a short one keeps Now alone, smaller. */
-  .screen--lg .wq { height: calc(100% - 40px); justify-content: center; container-type: size; }
-  @container wq (max-height: 240px) {
-    .screen--lg .wq > .sv-part { display: none; }
-    .screen--lg .wq .sv-main .wx-icon { width: 48px; height: 48px; }
-    .screen--lg .wq .sv-main .value { font-size: 64px !important; line-height: 1 !important; }
-    /* With an alert, the alert in place of the feels-like line. */
-    .screen--lg .wq .sv-now--alert .sv-cond > :nth-child(n+2) { display: none; }
-  }
-  /* Smaller than half the screen, read from closer: everything at 85 %, and the next
-     hours under Now on every device. */
-  .wq { zoom: 0.85; }
-  .wq > .sv-part { display: flex !important; }
 </style>
 <div class="layout layout--col layout--center layout--stretch-x">
   <div class="wq">

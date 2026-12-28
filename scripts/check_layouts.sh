@@ -68,7 +68,7 @@ for file in prepare.mjs render.php measure.mjs sheet.mjs previews.mjs; do
     podman cp "$HERE/check/$file" "$NAME:/tmp/lpcheck/$file"
 done
 podman exec "$NAME" node /tmp/lpcheck/prepare.mjs
-step 'Rendering every plugin, view and screen (a few minutes)' \
+step 'Rendering every plugin, view and screen (about 15 minutes for all)' \
     podman exec -w /var/www/html "$NAME" php artisan tinker /tmp/lpcheck/render.php >"$work/render.log" 2>&1 \
     || { tail -20 "$work/render.log" >&2; fail 'Rendering stopped (above).'; }
 status=0

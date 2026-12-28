@@ -58,11 +58,12 @@
 {{ ts_style }}
 <style>
   .ts-h > .ts-box { flex: 0 0 40%; }
-  /* The OG's half (800 by 240): a smaller figure, so the box holds the bar and the charge detail. */
-  .screen:not(.screen--lg) .ts-h .ts-top > .value { font-size: 44px !important; line-height: 1 !important; }
   .ts-h .ts-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  /* A remix's short sections (about 690 by 254 on the X): the readings without their second lines. */
-  @container ts (max-height: 260px) { .screen--lg .ts-h .ts-card .description { display: none; } }
+  /* A smaller figure, so the box holds the bar and the charge detail. */
+  .ts-h .ts-top > .value { font-size: 44px !important; line-height: 1 !important; }
+  .screen--lg .ts-h > .ts-box { gap: 4px; padding: 8px 14px; }
+  .screen--lg .ts-h .ts-top > .value { font-size: 64px !important; }
+  .screen--lg .ts-h .ts-top > :last-child { font-size: 18px !important; }
 </style>
 <div class="layout layout--col layout--top layout--stretch-x">
 <div class="ts ts-h">

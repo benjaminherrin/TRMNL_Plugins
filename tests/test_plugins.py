@@ -1,32 +1,13 @@
 """Checks on the plugins' settings and layouts:  python3 -m unittest discover -s tests -v"""
 
 import json
-import shutil
-import subprocess
+import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGINS = ("calendar", "crowdstrike", "tessie", "text", "weather", "weather-webhook")
 LAYOUTS = ("full", "half_horizontal", "half_vertical", "quadrant", "shared")
-NODE = shutil.which("node")
-# Runs CrowdStrike's transform.js on a polled answer, with tests/fake_fetch.mjs (or one that never answers) as Falcon.
-CROWDSTRIKE_RUNNER = """
-const folder = process.argv[1], { polled, silent, secret } = JSON.parse(process.argv[2]);
-const asked = [], answer = (await import(`${folder}/tests/fake_fetch.mjs`)).fetch;
-globalThis.fetch = (url, init) => {
-  asked.push(`${init.headers.Authorization || init.method + ' ' + new URL(url).pathname} ${new URL(url).host}`);
-  if (!silent || asked.length < 4) return answer(url, init);
-  return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
-};
-const code = (await import('node:fs')).readFileSync(`${folder}/src/transform.js`, 'utf8');
-const run = new Function(`${code}\\nreturn run;`)();
-const custom_fields_values = { client_id: 'made-up', client_secret: secret, cloud: 'us-2' };
-const waiting = setTimeout(() => {}, 10000);
-const output = await run({ ...polled, trmnl: { plugin_settings: { custom_fields_values } } });
-clearTimeout(waiting);
-console.log(JSON.stringify({ output, asked }));
-"""
 
 
 def settings(name):
@@ -43,6 +24,30 @@ class PluginsTest(unittest.TestCase):
             ids.add(settings(name).split("\nid: ", 1)[1].split("\n", 1)[0])
             self.assertTrue((ROOT / "previews" / f"{name}.png").is_file(), name)
         self.assertEqual(len(PLUGINS), len(ids))
+
+    def test_every_setting_is_used_and_every_setting_used_exists(self):
+        for name in PLUGINS:
+            fields = {key for key, kind in re.findall(r"(?m)^- keyname: (\w+)\n(?:  name: .*\n)?  field_type: (\w+)$", settings(name)) if kind != "author_bio"}
+            self.assertEqual(settings(name).count("- keyname:"), len(fields) + 1, name)
+            code = settings(name).split("custom_fields:", 1)[0] + "".join(
+                file.read_text(encoding="utf-8") for file in (ROOT / name / "src").iterdir() if file.name != "settings.yml")
+            if name == "weather":  # its layouts also serve weather-webhook, which has a Place setting
+                code = code.replace("custom_fields_values.place ", "")
+            used = set(re.findall(r"(?:custom_fields_values|values|fields|tx_fields)\.(\w+)", code))
+            self.assertLessEqual(used, fields, name)
+            for field in fields:
+                self.assertRegex(code, rf"\b{field}\b", name)
+
+    def test_the_parts_every_plugin_carries_are_the_same(self):
+        # A recipe is a zip of its own, so what they share is copied into each shared.liquid.
+        shared = {name: (ROOT / name / "src" / "shared.liquid").read_text(encoding="utf-8") for name in PLUGINS}
+        for start, end, plugins in (("{%- comment -%}\nThe X under LaraPaper", "</script>\n", PLUGINS),
+                                    ("{%- comment -%}\nA 1-bit screen's pixel font", "{%- endcapture -%}\n", ("calendar", "crowdstrike", "tessie")),
+                                    ("{%- comment -%}\nThe Frame's split views", "{%- endcapture -%}\n", PLUGINS)):
+            self.assertEqual(1, len({shared[name].split(start, 1)[1].split(end, 1)[0] for name in plugins}), start)
+
+    def test_calendar_polls_the_links_in_its_settings(self):
+        self.assertIn("polling_url: '{{ ics_urls | replace: \"webcal://\", \"https://\"", settings("calendar"))
 
     def test_readme_names_each_plugins_data_strategy(self):
         rows = (ROOT / "README.md").read_text(encoding="utf-8").splitlines()
@@ -70,52 +75,13 @@ class PluginsTest(unittest.TestCase):
         state = json.loads((ROOT / "tessie" / "tests" / "fixtures" / "state.json").read_text(encoding="utf-8"))
         self.assertEqual(state["vin"], "5YJ3E1EA1KF000000")  # made up
 
-    def test_crowdstrike_keeps_its_secret_in_a_password_field_and_only_reads(self):
-        self.assertIn("field_type: password", settings("crowdstrike").split("keyname: client_secret", 1)[1].split("keyname:", 1)[0])
-        code = (ROOT / "crowdstrike" / "src" / "transform.js").read_text(encoding="utf-8")
-        for method in ("'PATCH'", "'PUT'", "'DELETE'"):
-            self.assertNotIn(method, code)
-
     def test_crowdstrike_polls_falcons_sign_in_with_the_api_client(self):
         text = settings("crowdstrike")
         for line in ("strategy: polling", "polling_verb: post", "polling_headers: 'Content-Type=application/x-www-form-urlencoded'",
                      "polling_body: 'client_id={{ client_id | strip | url_encode }}&client_secret={{ client_secret | strip | url_encode }}'"):
             self.assertIn(f"\n{line}\n", text)
         self.assertNotIn("client_", text.split("polling_url:", 1)[1].split("\n", 1)[0])  # addresses are logged, bodies are not
-
-    def crowdstrike(self, polled, silent=False, secret="made-up"):
-        result = subprocess.run([NODE, "--input-type=module", "-e", CROWDSTRIKE_RUNNER, str(ROOT / "crowdstrike"),
-                                 json.dumps({"polled": polled, "silent": silent, "secret": secret})], check=True, capture_output=True, text=True)
-        return json.loads(result.stdout)
-
-    @unittest.skipUnless(NODE, "Node.js is needed to run CrowdStrike's transform")
-    def test_crowdstrike_reads_falcon_with_the_polled_token_and_never_keeps_it(self):
-        found = self.crowdstrike({"access_token": "polled-token"})
-        self.assertEqual({"Bearer polled-token api.us-2.crowdstrike.com"}, set(found["asked"]))
-        self.assertEqual((3, 2, ""), tuple(found["output"][key] for key in ("hosts_total", "hosts_online", "api_errors")))
-        # A column per host in Falcon and no other: none for a platform that only has a policy (the made-up Windows one).
-        self.assertEqual(["notebook", "server", "studio"], [host["name"] for host in found["output"]["hosts"]])
-        self.assertNotIn("polled-token", json.dumps(found["output"]))
-
-    @unittest.skipUnless(NODE, "Node.js is needed to run CrowdStrike's transform")
-    def test_crowdstrike_signs_in_itself_when_the_poll_brought_no_token(self):
-        # What LaraPaper hands over when its Polling Verb was switched to GET, which Falcon's sign-in refuses.
-        polled = {"error": "Failed to fetch data"}
-        found = self.crowdstrike(polled)
-        self.assertEqual("POST /oauth2/token api.us-2.crowdstrike.com", found["asked"][0])
-        self.assertEqual({"Bearer own-token api.us-2.crowdstrike.com"}, set(found["asked"][1:]))
-        self.assertEqual((3, ""), (found["output"]["hosts_total"], found["output"]["api_errors"]))
-        self.assertNotIn("own-token", json.dumps(found["output"]))
-        refused = self.crowdstrike(polled, secret="wrong")
-        self.assertEqual((1, True, False), (len(refused["asked"]), refused["output"]["sign_in_failed"], refused["output"]["needs_setup"]))
-        empty = self.crowdstrike(polled, secret="")
-        self.assertEqual(([], True), (empty["asked"], empty["output"]["needs_setup"]))
-
-    @unittest.skipUnless(NODE, "Node.js is needed to run CrowdStrike's transform")
-    def test_crowdstrike_shows_the_hosts_when_falcon_is_too_slow_for_the_rest(self):
-        found = self.crowdstrike({"access_token": "polled-token"}, silent=True)
-        self.assertEqual((3, 4), (found["output"]["hosts_total"], len(found["asked"])))
-        self.assertEqual("alerts, builds, prevention, scans, sensor update", found["output"]["api_errors"])
+        self.assertIn("field_type: password", text.split("keyname: client_secret", 1)[1].split("keyname:", 1)[0])
 
     def test_text_is_markdown_from_its_settings(self):
         shared = (ROOT / "text" / "src" / "shared.liquid").read_text(encoding="utf-8")

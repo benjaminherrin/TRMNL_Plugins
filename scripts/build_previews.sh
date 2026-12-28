@@ -7,8 +7,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 bash scripts/check_layouts.sh dist/check
 mkdir -p previews
-for settings in */tests; do
-    plugin="${settings%/tests}"
+for tests in */tests; do
+    plugin="${tests%/tests}"
     cp "dist/check/previews/$plugin.png" "previews/$plugin.png"
     printf '%s\n' "previews/$plugin.png"
 done
