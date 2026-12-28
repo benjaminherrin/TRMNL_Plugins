@@ -23,7 +23,7 @@ class CalendarTransformTest(unittest.TestCase):
         return self.agenda(data={"ical": list(events)}, now=now, ics_urls="\n  webcal://example.invalid/home.ics  \n\n", calendar_names="", **settings)
 
     def test_merges_two_calendars_and_marks_past_now_next_and_later(self):
-        data = self.agenda()
+        data = self.agenda(past_events="today")
         self.assertEqual(("Home and Work", "Tue, Dec 22", "Tue Dec 22", "11:20", ["Home", "Work"], []),
                          tuple(data[key] for key in ("title", "heading", "short_date", "updated", "calendars", "failed")))
         self.assertEqual(["Library book due"], [e["t"] for e in data["all_day"]])
@@ -55,9 +55,9 @@ class CalendarTransformTest(unittest.TestCase):
         self.assertEqual(([], "No events today"), (after["events"], after["done"]))
 
     def test_the_detail_settings(self):
-        data = self.agenda(time_format="12-hour", include_past="no", detail_lines="none", show_mode="no", show_location="no", show_title_bar="no")
+        data = self.agenda(time_format="12-hour", detail_lines="none", show_mode="no", show_location="no", show_title_bar="no")
         first = data["events"][0]
-        self.assertEqual(("Monthly all-hands", "11:00a", "12:00p", "Work"), tuple(first[key] for key in ("t", "ps", "pe", "n")))  # the past left out
+        self.assertEqual(("Monthly all-hands", "11:00a", "12:00p", "Work"), tuple(first[key] for key in ("t", "ps", "pe", "n")))  # the past left out by default
         self.assertEqual((True, "11:20 am"), (data["hide_title_bar"], data["updated"]))
         data = self.agenda(show_time="no", split_times="yes")
         self.assertEqual((False, True, {("", "")}), (data["show_time"], data["split_times"], {(e["ps"], e["pe"]) for e in data["events"]}))
@@ -85,11 +85,31 @@ class CalendarTransformTest(unittest.TestCase):
         plain = "If 2 < 3 and 4 > 1, write to Sam <sam@example.invalid>"  # not HTML
         self.assertEqual(plain, self.one(event("Party", "2026-12-22T15:00:00-05:00", DESCRIPTION=plain), detail_lines="all")["events"][0]["d"])
 
+    def test_shows_as_many_past_events_as_chosen_the_last_to_end(self):
+        day = "2026-12-22T{}:00-05:00".format
+        events = [event("Workshop", day("07:00"), day("11:10")), event("Call", day("08:00"), day("08:30")), event("Stand-up", day("09:00"), day("09:15")),
+                  event("Review", day("10:00"), day("11:00")), event("Lunch", day("12:00"), day("13:00")), event("Yesterday", "2026-12-21T09:00:00-05:00")]
+        for choice, shown in {"today": ["Workshop", "Call", "Stand-up", "Review"], "3": ["Workshop", "Stand-up", "Review"], "2": ["Workshop", "Review"],
+                              "1": ["Workshop"], "none": [], "": [], None: []}.items():
+            self.assertEqual([*shown, "Lunch"], [e["t"] for e in self.one(*events, past_events=choice)["events"]], choice)
+
+    def test_the_last_24_hours_add_yesterdays_events_from_this_time_on(self):
+        events = [event("Too early", "2026-12-21T10:00:00-05:00", "2026-12-21T11:20:00-05:00"), event("Lunch", "2026-12-21T11:00:00-05:00", "2026-12-21T12:00:00-05:00"),
+                  event("Night train", "2026-12-20T22:00:00-05:00", "2026-12-21T13:00:00-05:00"), event("Party", "2026-12-21T20:00:00-05:00", "2026-12-22T00:00:00-05:00"),
+                  event("Overnight", "2026-12-21T22:00:00-05:00", "2026-12-22T06:00:00-05:00"), event("Dentist", "2026-12-22T15:00:00-05:00"),
+                  event("Holiday", "2026-12-21T00:00:00-05:00", "2026-12-22T00:00:00-05:00", all_day=True)]
+        data = self.one(*events, past_events="24h")
+        self.assertEqual([("Night train", "…", "13:00", "Yesterday", "past"), ("Lunch", "11:00", "12:00", "Yesterday", "past"),
+                          ("Party", "20:00", "00:00", "Yesterday", "past"), ("Overnight", "…", "06:00", "", "past"), ("Dentist", "15:00", "", "", "next")],
+                         [tuple(e[key] for key in ("t", "ps", "pe", "n", "st")) for e in data["events"]])
+        self.assertEqual([], data["all_day"])
+        self.assertEqual(["Overnight", "Dentist"], [e["t"] for e in self.one(*events, past_events="today")["events"]])
+
     def test_says_when_nothing_is_left(self):
         late = "2026-12-22T23:59:30-05:00"
         meeting = event("Meeting", "2026-12-22T10:00:00-05:00", "2026-12-22T11:00:00-05:00")
         self.assertEqual("Nothing else today", self.one(meeting, now=late)["done"])
-        self.assertEqual("Nothing else today", self.one(meeting, now=late, include_past="no")["done"])
+        self.assertEqual("Nothing else today", self.one(meeting, now=late, past_events="today")["done"])
         self.assertEqual("No events today", self.one(now=late)["done"])
         self.assertEqual("", self.one(event("Holiday", "2026-12-22T00:00:00-05:00", "2026-12-23T00:00:00-05:00", all_day=True))["done"])
 

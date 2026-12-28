@@ -7,7 +7,7 @@ import fs from 'node:fs';
 const out = '/tmp/lpcheck/out', INCH = 62;
 const SCREENS = { og_png: ['TRMNL OG', 7.5, 800, 480], v2: ['TRMNL X', 10.3, 1872, 1404], frame: ['TRMNL Frame', 31.5, 2560, 1440] };
 const TITLES = { calendar: 'Calendar', 'calendar-fill': 'Calendar, "Show days" on Fill screen', 'calendar-two-days': 'Calendar, "Show days" on 2 days', 'calendar-family': 'Calendar: Family and school',
-  'calendar-work': 'Calendar: Work', 'calendar-split': 'Calendar, "Split start and end times" on',
+  'calendar-work': 'Calendar: Work', 'calendar-split': 'Calendar, "Split start and end times" on', 'calendar-past': 'Calendar, "Show past events" on Last 24h',
   'calendar-details': 'Calendar, "Show details" on All lines', 'calendar-details-one': 'Calendar, "Show details" on 1 line',
   'calendar-details-two': 'Calendar, "Show details" on 2 lines',
   weather: 'Weather', 'weather-metric': 'Weather, outside the United States', 'weather-webhook': 'Weather (WeatherKit)', text: 'Text', crowdstrike: 'CrowdStrike',

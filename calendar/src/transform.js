@@ -84,6 +84,7 @@ function run(input, moment = new Date()) {
   const calendars = calendarsFrom(values), failed = [];
   const twelve = String(values.time_format || '').startsWith('12');
   const detailLines = { 1: 1, 2: 2, all: Infinity }[values.detail_lines] ?? 0, showTime = yes(values.show_time, true);
+  const pastEvents = { 1: 1, 2: 2, 3: 3, today: Infinity, '24h': Infinity }[values.past_events] ?? 0;
   const showMode = yes(values.show_mode, true), showPlace = yes(values.show_location, true);
 
   // Each day's events, as {start, end, item}: item is what the layouts show.
@@ -98,9 +99,10 @@ function run(input, moment = new Date()) {
       if (Number.isNaN(start)) continue;
       // Its first and last day; an event that ends at midnight ends on the day before.
       const [from, to] = event.all_day ? datesOf(event) : [localDay(start, zone), localDay(end > start ? end - 1 : start, zone)];
-      if (to < today || from > lastDay) continue;
+      const yesterdays = values.past_events === '24h' && !event.all_day && to < today && end > now - 864e5;  // listed first under today
+      if ((to < today && !yesterdays) || from > lastDay) continue;
       const item = { t: short(event.SUMMARY || 'Busy', MAX_TITLE), p: showPlace ? short(event.LOCATION, MAX_PLACE) : '',
-        n: [calendars.length > 1 && calendar, showMode && meetingMode(event)].filter(Boolean).join(' · '),
+        n: [yesterdays && 'Yesterday', calendars.length > 1 && calendar, showMode && meetingMode(event)].filter(Boolean).join(' · '),
         d: detailLines ? cut(noteLines(event.DESCRIPTION).slice(0, detailLines).join('\n'), MAX_DETAILS) : '' };
       let day = from > today ? from : today;
       if (event.all_day) {
@@ -108,7 +110,7 @@ function run(input, moment = new Date()) {
         continue;
       }
       // Listed once, on its first day from today on; … stands for a start or an end on another day.
-      item.ps = showTime ? (from < day ? '…' : clock(start, zone, twelve)) : '';
+      item.ps = showTime ? (from < (yesterdays ? to : day) ? '…' : clock(start, zone, twelve)) : '';
       item.pe = showTime && end > start ? (to > day ? '…' : clock(end, zone, twelve)) : '';
       add(day, 'events', { start, end, item });
     }
@@ -126,7 +128,8 @@ function run(input, moment = new Date()) {
     else { item.st = next; next = 'later'; }
   }
   const allDay = items(agenda[today].all_day), timed = agenda[today].events;
-  const events = items(timed.filter(({ item }) => item.st !== 'past' || yes(values.include_past, true)));
+  const past = timed.filter(({ item }) => item.st === 'past').sort((a, b) => b.end - a.end || b.start - a.start).slice(0, pastEvents);  // the last to end
+  const events = items(timed.filter((event) => event.item.st !== 'past' || past.includes(event)));
 
   const days = [];
   let rows = 0;

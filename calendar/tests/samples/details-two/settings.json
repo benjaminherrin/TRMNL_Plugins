@@ -3,5 +3,6 @@
  "ics_urls": "https://calendar.example.invalid/1.ics\nhttps://calendar.example.invalid/2.ics",
  "calendar_names": "Home\nWork",
  "title": "Home and Work",
- "detail_lines": "2"
+ "detail_lines": "2",
+ "past_events": "today"
 }

@@ -61,14 +61,19 @@ custom_fields:
   - Fill screen: fill
   default: '1'
   optional: true
-- keyname: include_past
+- keyname: past_events
   field_type: select
-  name: Include past events
-  description: Events that have ended today, gray and struck through.
+  name: Show past events
+  description: Events that have ended, gray and struck through. Last 24h adds yesterday's that ended less than 24 hours ago; 1, 2 or 3
+    shows that many of today's, the last to end.
   options:
-  - 'yes'
-  - 'no'
-  default: 'yes'
+  - All of today: today
+  - Last 24h: 24h
+  - '1': '1'
+  - '2': '2'
+  - '3': '3'
+  - None: none
+  default: none
   optional: true
 - keyname: show_title_bar
   field_type: select
