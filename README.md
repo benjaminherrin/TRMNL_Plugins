@@ -62,6 +62,6 @@ must be on (`TRANSFORM_PROVIDER=local`).
 - `tests/`: checks of the plugins' data steps and settings, and that the parts every plugin carries stay the same
   (`python3 -m unittest discover -s tests`; Node.js for the transforms).
 - `scripts/`: `build_zips.sh` builds `dist/<plugin>.zip` for each plugin, as attached to the releases; `check_layouts.sh` renders
-  every plugin in LaraPaper's own image and checks that everything fits; `build_previews.sh` draws `previews/` again.
+  every plugin in LaraPaper's own image and checks that everything fits; `build_previews.sh` draws the `previews/` of changed plugins again.
 
 How the previews are made and what each script does: [Previews and scripts](https://github.com/benjaminherrin/TRMNL_Plugins/wiki/Previews-and-scripts).
