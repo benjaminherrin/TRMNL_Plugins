@@ -15,6 +15,7 @@ function measure() {
   if (!view) return { error: 'no .view element' };
   const scale = view.getBoundingClientRect().width / view.offsetWidth || 1;
   const vb = view.getBoundingClientRect();
+  const screen = view.closest('.screen').getBoundingClientRect();
   const bar = view.querySelector('.title_bar');
   const floor = bar && bar.offsetHeight ? bar.getBoundingClientRect().top : vb.bottom;
   const leaked = /\{\{|\{%|Liquid (error|syntax)/.test(document.body.innerText);
@@ -33,22 +34,24 @@ function measure() {
   const cut = [], bottoms = [];
   for (const { r, el, t } of texts) {
     // The nearest box that hides overflow; text past it shows only up to its edge, which an ellipsis marks.
-    let ellipsis = false, clip = null, dropped = false;  // dropped: past the last line of a box that shows only so many
+    let ellipsis = false, clip = null, dropped = false, edge = vb;  // dropped: past the last line of a box that shows only so many
     for (let a = el; a && a !== view; a = a.parentElement) {
       const style = getComputedStyle(a);
       if (style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none') ellipsis = true;
       if (style.overflowX !== 'visible' || style.overflowY !== 'visible') {
         clip = a.getBoundingClientRect();
         dropped = style.webkitLineClamp !== 'none' && r.top + r.height / 2 > clip.bottom;
+        // A full view's box with a negative margin is taken past the screen's padding on purpose (Weather's radar on the OG).
+        if (view.classList.contains('view--full') && /-/.test(style.margin)) edge = screen;
         break;
       }
     }
     if (dropped) continue;
     bottoms.push(r.bottom);
     const box = clip ?? vb, where = clip ? 'cut' : 'outside the view';
-    const past = r.bottom > Math.min(box.bottom, vb.bottom) + 2 || r.right > Math.min(box.right, vb.right) + 2 || r.left < vb.left - 2
-      || r.top + r.height / 10 < vb.top - 2; // a font's line is empty above its letters
-    const sideOnly = r.bottom <= Math.min(box.bottom, vb.bottom) + 2 && clip && clip.right <= vb.right + 2;
+    const past = r.bottom > Math.min(box.bottom, edge.bottom) + 2 || r.right > Math.min(box.right, edge.right) + 2 || r.left < edge.left - 2
+      || r.top + r.height / 10 < edge.top - 2; // a font's line is empty above its letters
+    const sideOnly = r.bottom <= Math.min(box.bottom, edge.bottom) + 2 && clip && clip.right <= edge.right + 2;
     if (past && !(ellipsis && sideOnly)) cut.push(`${where}: ${t}`);
   }
   const low = Math.max(vb.top, ...bottoms.filter((bottom) => bottom <= floor + 2));

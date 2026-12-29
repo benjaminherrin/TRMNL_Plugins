@@ -8,8 +8,8 @@ they keep their owners' terms.
 - **Weather: [Open-Meteo.com](https://open-meteo.com)**, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
   ([Open-Meteo's license page](https://open-meteo.com/en/licence), with the weather services its data comes from). Its free
   service is for non-commercial use ([terms](https://open-meteo.com/en/terms)). Named on every view; keep it there.
-  Changes: temperatures, wind and UV are rounded, weather codes are shown as words and icons, and each hour shows the rain that
-  falls after it.
+  Changes: temperatures, wind and UV are rounded, weather codes are shown as words and icons, each hour shows the rain that
+  falls after it, and the wind about 3 km up is shown as the arrow after the radar's time.
 - **Alerts: [National Weather Service](https://www.weather.gov)**, public domain ([terms](https://www.weather.gov/disclaimer)).
   Only the names of the two most severe are used, up to 80 characters each. The plugin is not an official source of warnings.
 

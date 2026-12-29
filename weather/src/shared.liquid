@@ -107,25 +107,26 @@ screen's grays, the county and state lines over it, a ring at the place, the rad
 {%- if main.map.radar -%}
 <style>
   .wr { display: none; }
-  .screen--lg .wr { position: relative; display: block; min-height: 0; overflow: hidden; box-sizing: border-box;
-    border: 3px solid #000; border-radius: 22px; background: #fff; }
-  /* The OG (LaraPaper's og_png and ogv2 pages): smaller, with a thinner outline, ring and caption. */
-  :is(.screen--og_png, .screen--ogv2) .wr { position: relative; display: block; min-height: 0; overflow: hidden; box-sizing: border-box;
-    border: 2px solid #000; border-radius: 10px; background: #fff; }
+  /* No outline of its own: each view takes the radar to the screen's or the view's edge, past their padding (--gap, the framework's), and
+     draws only the lines that part it from what is beside it. */
+  :is(.screen--lg, .screen--og_png, .screen--ogv2) .wr { position: relative; display: block; min-height: 0; overflow: hidden; box-sizing: border-box;
+    border: 0 solid #000; background: #fff; }
+  :is(.screen--lg, .screen--og_png, .screen--ogv2) :is(.view, .layout):has(.wr) { overflow: visible; }
+  /* The OG (LaraPaper's og_png and ogv2 pages): a smaller ring and caption. */
   :is(.screen--og_png, .screen--ogv2) .wr-pin { width: 12px; height: 12px; margin: -6px 0 0 -6px; border-width: 3px; }
-  :is(.screen--og_png, .screen--ogv2) .wr-cap { padding: 0 6px 1px; border-bottom-right-radius: 8px; font-size: 11px !important; line-height: 1.3 !important; }
+  :is(.screen--og_png, .screen--ogv2) .wr-cap { padding: 0 6px 1px; border-bottom-right-radius: 6px; font-size: 11px !important; line-height: 1.3 !important; }
   .wr img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   /* The county and state lines in solid black (brightness(0) turns every line pixel black, the ground stays transparent). */
   .wr .wr-lines { filter: brightness(0); }
   .wr-pin { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; box-sizing: border-box;
     border: 5px solid #000; border-radius: 50%; background: #fff; }
   .wr-cap { position: absolute; left: 0; top: 0; padding: 4px 14px 6px; background: #fff; border-bottom-right-radius: 14px; white-space: nowrap; }
-  /* The OG's half vertical view has no room for the word before the time and the arrow after it. */
+  /* A narrow radar has no room for the word before the time and the arrow after it. */
   .wr { container-type: inline-size; container-name: wr; }
   @container wr (max-width: 175px) { .wr-word { display: none; } }
 </style>
 <div class="wr {{ classes }}">
-  {%- comment -%} The OG shows the radar at most 440 px wide and loads a smaller file; the X and the Frame load the large one, so it is never
+  {%- comment -%} The OG shows the radar at most 480 px wide and loads a smaller file; the X and the Frame load the large one, so it is never
   stretched. Lazy pictures in a hidden box are never fetched. {%- endcomment -%}
   {%- assign large = "WIDTH=1920&HEIGHT=1056" -%}{%- assign small = "WIDTH=640&HEIGHT=352" -%}
   {%- assign radar = main.map.radar -%}{%- if model contains "og_" -%}{%- assign radar = radar | replace: large, small -%}{%- endif -%}
@@ -138,15 +139,14 @@ screen's grays, the county and state lines over it, a ring at the place, the rad
 {%- endif -%}
 {% endtemplate %}
 
-{%- comment -%} The half and quadrant views' parts, in the full view's manner: only Now outlined, the others plain under a rule.
+{%- comment -%} The half and quadrant views' parts, in the full view's manner: no outlines, only lines between the parts.
 now_box: the place, the day's high and low, the icon and the feels-like temperature, the condition and the actual temperature,
 any alert as a black pill (pill: false leaves it to the view). hour_strip: every step-th of the next twelve hours. day_list:
 the week, a row a day. other_places: up to 3 places other than the main one, a row each. {%- endcomment -%}
 {% template sv_style %}
 <style>
-  .sv-now { box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 10px;
-    border: 2px solid #000; border-radius: 12px; flex: none; }
-  .screen--lg .sv-now { gap: 4px; padding: 12px 18px 10px; border-width: 3px; border-radius: 22px; }
+  .sv-now { box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 2px; flex: none; }
+  .screen--lg .sv-now { gap: 4px; }
   .sv-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; white-space: nowrap; }
   .sv-head > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .sv-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -255,11 +255,11 @@ LaraPaper's default (xxlarge) the text is already larger and those rules would o
   {{ no_data }}
 {% else %}
 {%- comment -%}
-TRMNL OG and X (screen--lg). Now, outlined: the main place's icon and feels-like temperature, beside them the actual
+TRMNL OG and X (screen--lg). Now: the main place's icon and feels-like temperature, beside them the actual
 temperature, the condition and any alert as a black pill, then the day's high and low, wind, humidity and UV; the radar beside
 it, at the top right as on the Frame, where there is one. The next 12 hours: the feels-like temperature as a line, labelled
 every other hour, over the chance of rain as bars with each rainy hour's amount. The next 7 days: each day's low to high as a
-bar on the week's own scale, and its chance of rain. Only Now and the radar are outlined; the rest is plain under a rule. The
+bar on the week's own scale, and its chance of rain. No part is outlined: lines part them. The
 view fills its height, the next hours' chart taking what is left. The Frame's full view is its own design (full.liquid).
 {%- endcomment -%}
 {%- assign hours = main.hours -%}
@@ -275,34 +275,38 @@ view fills its height, the next hours' chart taking what is left. The Frame's fu
   .ws-grid { display: flex; flex-direction: column; gap: 8px; width: 100%; height: calc(100% - 12px); }
   .screen--lg .ws-grid { gap: 16px; height: calc(100% - 72px); }
   .ws-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: inherit; flex: none; }
-  /* The X with radar: Now beside the radar, as tall as Now (in portrait, the radar under Now). */
-  .screen--lg .ws-top--radar { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  /* With radar, the radar is flush with the screen's top right corner (where the Frame has it), in portrait under Now from edge to edge. Its
+     margins undo the paddings of the screen and the layout, and the gap below it: its bottom line lies on the next hours' rule. */
+  .ws-top--radar { gap: 0; }
+  .screen--lg .ws-top--radar { grid-template-columns: minmax(0, 1fr) max(480px, 46.5%); grid-template-rows: minmax(241px, auto); }
+  .screen--lg .ws-top--radar .ws-now { justify-content: space-between; padding: 0 28px 12px 0; }
+  .screen--lg .ws-top--radar .wr { margin: calc(-1.8 * var(--gap)) calc(-2.6 * var(--gap)) -19px 0; border-width: 0 0 3px 3px; }
   /* Beside the radar, Now is compact: a smaller icon and temperature with the condition beside them. */
   .screen--lg .ws-top--radar .ws-main { gap: 4px 16px; }
   .screen--lg .ws-top--radar .ws-main .wx-icon { width: 72px; height: 72px; }
   .screen--lg .ws-top--radar .ws-temp .value { font-size: 88px; line-height: 1; }
   .screen--lg .ws-top--radar .ws-cond .title { font-size: 26px; }
   .screen--lg .ws-top--radar .ws-stats { gap: 0 20px; }
-  /* The OG with radar: Now, then the radar in the top right corner (where the Frame has it). */
-  :is(.screen--og_png, .screen--ogv2) .ws-top--radar { grid-template-columns: minmax(0, 2.2fr) minmax(0, 0.8fr); }
-  /* Beside the radar Now keeps one line: the condition beside the temperature, cut short with an ellipsis when long,
-     and wind, humidity, UV and rain today at the right, fixed, so they never run into the condition. */
-  :is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-main { flex-wrap: nowrap; }
+  :is(.screen--og_png, .screen--ogv2) .ws-top--radar { grid-template-columns: minmax(0, 1fr) 302px; grid-template-rows: minmax(154px, auto); }
+  :is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-now { justify-content: space-between; padding: 0 14px 4px 0; }
+  :is(.screen--og_png, .screen--ogv2) .ws-top--radar .wr { margin: calc(-1.4 * var(--gap)) calc(-1.8 * var(--gap)) -10px 0; border-width: 0 0 2px 2px; }
+  /* The condition stays beside the temperature, cut short with an ellipsis when long; wind, humidity, UV and rain today are a row under them. */
+  :is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-main { flex-wrap: wrap; row-gap: 6px; }
   :is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-cond { flex: 1 1 0; min-width: 0; }
   :is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-cond > span:not(.ws-pill) { overflow: hidden; text-overflow: ellipsis; }
-  :is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-stats { flex: none; gap: 2px 14px; }
-  /* The OG in portrait has no room beside Now: the radar goes under it, and wind, humidity, UV and rain under the temperature. */
-  .screen--portrait:is(.screen--og_png, .screen--ogv2) .ws-top--radar { grid-template-columns: minmax(0, 1fr); }
-  .screen--portrait:is(.screen--og_png, .screen--ogv2) .ws-top--radar .wr { height: 180px; }
-  .screen--portrait:is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-main { flex-wrap: wrap; }
-  .screen--portrait:is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-stats { flex-basis: 100%; margin-left: 0; grid-template-columns: repeat(4, auto); justify-content: space-between; }
-  .screen--lg.screen--portrait .ws-top--radar { grid-template-columns: minmax(0, 1fr); }
-  .screen--lg.screen--portrait .ws-top--radar .wr { height: 240px; }
+  :is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-stats { flex: 0 0 100%; margin-left: 0; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 2px 14px; }
+  /* The OG in portrait has no room beside Now: the radar goes under it, from edge to edge. */
+  .screen--portrait:is(.screen--og_png, .screen--ogv2) .ws-top--radar { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .screen--portrait:is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-now { padding: 0 0 8px; }
+  .screen--portrait:is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-main { row-gap: 12px; }
+  .screen--portrait:is(.screen--og_png, .screen--ogv2) .ws-top--radar .wr { height: 264px; margin: 0 calc(-1.8 * var(--gap)) -10px; border-width: 2px 0; }
+  .screen--lg.screen--portrait .ws-top--radar { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .screen--lg.screen--portrait .ws-top--radar .ws-now { padding: 0 0 16px; }
+  .screen--lg.screen--portrait .ws-top--radar .wr { height: 276px; margin: 0 calc(-2.6 * var(--gap)) -19px; border-width: 3px 0; }
   .ws-card { box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding-top: 4px;
     border-top: 2px solid #000; }
   .screen--lg .ws-card { gap: 6px; padding-top: 10px; border-top-width: 3px; }
-  .ws-now { padding: 6px 10px; border: 2px solid #000; border-radius: 12px; }
-  .screen--lg .ws-now { padding: 14px 20px 12px; border: 3px solid #000; border-radius: 22px; }
+  .ws-card.ws-now { padding-top: 0; border-top: 0; }
   .ws-hours { flex: 1 1 auto; min-height: 0; }
   .ws-week { flex: none; }
   .ws-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; white-space: nowrap; }

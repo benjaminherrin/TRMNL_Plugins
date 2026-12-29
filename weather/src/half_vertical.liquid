@@ -3,10 +3,10 @@
   {{ no_data }}
 {% else %}
 {%- comment -%}
-Half vertical (a mashup's left or right half): Now outlined, then the next hours (every other hour), the other places (each a
+Half vertical (a mashup's left or right half): Now, then the next hours (every other hour), the other places (each a
 line: name, icon, condition or alert, feels-like), then the week. On the X the radar, where there is one, fills the room between
-the next hours and the week, which then has four days, or none when there are other places; without a radar it has all seven. The
-OG keeps four days, two with other places.
+Now and the next hours, and the week then has four days, or none when there are other places; without a radar it has all seven. On the
+OG with a radar the week has two days, or none when there are other places; without a radar four, or two.
 {%- endcomment -%}
 {% render 'sv_style' %}
 <style>
@@ -19,17 +19,23 @@ OG keeps four days, two with other places.
   .wv--others .sv-days:not(.sv-others) .sv-day:nth-child(n+3) { display: none; }
   .screen--lg .wv--others .sv-days:not(.sv-others) .sv-day:nth-child(n+3) { display: grid; }
   .screen--lg .wv--others.wv--radar .sv-days:not(.sv-others) { display: none; }
-  /* On the OG an alert on Now takes a day from the week. */
+  /* On the OG without a radar an alert on Now takes a day from the week. */
   .wv:has(.sv-now--alert) .sv-days:not(.sv-others) .sv-day:nth-child(n+4) { display: none; }
   .wv--others:has(.sv-now--alert) .sv-days:not(.sv-others) .sv-day:nth-child(n+2) { display: none; }
   .screen--lg .wv:has(.sv-now--alert) .sv-days:not(.sv-others) .sv-day:nth-child(-n+4) { display: grid; }
-  .screen--lg .wv-radar { flex: 1 1 auto; min-height: 0; }
-  /* The OG with radar: the radar in the top right corner (where the Frame has it) beside Now, as tall as Now. */
+  /* The radar goes from edge to edge, its lines those between Now and the next hours. */
+  .screen--lg .wv .wv-radar { flex: 1 1 auto; margin: 0 calc(-1 * var(--gap)) -19px; border-width: 3px 0; }
   .wv-top { display: contents; }
-  :is(.screen--og_png, .screen--ogv2) .wv--radar .wv-top { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); gap: 8px; }
-  /* A narrow column (the OG) puts the condition under the icon and temperature: beside them it was cut. */
-  .wv { container-type: inline-size; container-name: wv; }
-  @container wv (max-width: 440px) { .wv .sv-main { flex-wrap: wrap; row-gap: 2px; } .wv .sv-cond { flex-basis: 100%; } }
+  /* The OG with radar: the radar as tall as the other parts leave room for. */
+  :is(.screen--og_png, .screen--ogv2) .wv--radar { height: calc(100% - 4px); }
+  :is(.screen--og_png, .screen--ogv2) .wv--radar .wv-top { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+  :is(.screen--og_png, .screen--ogv2) .wv--radar .sv-now { padding-bottom: 8px; }
+  :is(.screen--og_png, .screen--ogv2) .wv--radar .wr { flex: 1 1 0; margin: 0 calc(-1 * var(--gap)) -10px; border-width: 2px 0; }
+  :is(.screen--og_png, .screen--ogv2) .wv--radar .sv-days:not(.sv-others) .sv-day:nth-child(n+3), :is(.screen--og_png, .screen--ogv2) .wv--radar.wv--others .sv-days:not(.sv-others) { display: none; }
+  /* The condition is beside the temperature, or under it when it is too long. */
+  .wv .sv-main { flex-wrap: wrap; row-gap: 2px; }
+  :is(.screen--og_png, .screen--ogv2) .wv .sv-main { column-gap: 6px; }
+  .wv .sv-cond { flex-basis: auto; }
 </style>
 <div class="layout layout--col layout--top layout--stretch-x">
   <div class="wv{% if main.map.radar %} wv--radar{% endif %}{% if places.size > 1 %} wv--others{% endif %}">

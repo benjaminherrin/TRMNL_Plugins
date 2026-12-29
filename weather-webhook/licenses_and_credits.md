@@ -12,6 +12,10 @@ The layouts are the [Weather plugin's](../weather).
   Named on every view by Apple's mark, or by its name when the mark does not load; keep it there.
   Changes: values are converted and rounded, conditions are shown as words and icons, and of the alerts only the names of the two
   most severe are used, up to 80 characters each, with the agency that issued the first.
+- **The arrow after the radar's time: [Open-Meteo.com](https://open-meteo.com)**, under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([Open-Meteo's license page](https://open-meteo.com/en/licence)). Its
+  free service is for non-commercial use ([terms](https://open-meteo.com/en/terms)). Named on every view with the arrow; keep it there.
+  Changes: the wind about 3 km up is shown as an arrow, pointing where it blows.
 
 ## Pictures
 
