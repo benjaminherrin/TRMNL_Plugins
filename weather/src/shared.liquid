@@ -140,9 +140,9 @@ screen's grays, the county and state lines over it, a ring at the place, the rad
 {% endtemplate %}
 
 {%- comment -%} The half and quadrant views' parts, in the full view's manner: no outlines, only lines between the parts.
-now_box: the place, the day's high and low, the icon and the feels-like temperature, the condition and the actual temperature,
-any alert as a black pill (pill: false leaves it to the view). hour_strip: every step-th of the next twelve hours. day_list:
-the week, a row a day. other_places: up to 3 places other than the main one, a row each. {%- endcomment -%}
+now_box: the place, the day's high and low (as large as the condition), the icon and the feels-like temperature, the condition
+and the actual temperature, any alert as a black pill (pill: false leaves it to the view). hour_strip: every step-th of the next
+twelve hours. day_list: the week, a row a day. other_places: up to 3 places other than the main one, a row each. {%- endcomment -%}
 {% template sv_style %}
 <style>
   .sv-now { box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 2px; flex: none; }
@@ -184,7 +184,7 @@ the week, a row a day. other_places: up to 3 places other than the main one, a r
 <div class="sv-now{% if main.alerts.size > 0 %} sv-now--alert{% endif %}">
   <div class="sv-head">
     <span class="title title--small lg:title--base">{{ main.name | escape }}</span>
-    <span class="label label--small lg:label--base value--tnums">H {{ main.hi }}{{ deg }} · L {{ main.lo }}{{ deg }}</span>
+    <span class="title title--small lg:title--medium value--tnums">H {{ main.hi }}{{ deg }} · L {{ main.lo }}{{ deg }}</span>
   </div>
   <div class="sv-main">
     {% render 'icon', name: main.icon %}
@@ -285,7 +285,7 @@ view fills its height, the next hours' chart taking what is left. The Frame's fu
   .screen--lg .ws-top--radar .ws-main { gap: 4px 16px; }
   .screen--lg .ws-top--radar .ws-main .wx-icon { width: 72px; height: 72px; }
   .screen--lg .ws-top--radar .ws-temp .value { font-size: 88px; line-height: 1; }
-  .screen--lg .ws-top--radar .ws-cond .title { font-size: 26px; }
+  .screen--lg .ws-top--radar :is(.ws-cond .title, .ws-hl) { font-size: 26px; }
   .screen--lg .ws-top--radar .ws-stats { gap: 0 20px; }
   :is(.screen--og_png, .screen--ogv2) .ws-top--radar { grid-template-columns: minmax(0, 1fr) 302px; grid-template-rows: minmax(154px, auto); }
   :is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-now { justify-content: space-between; padding: 0 14px 4px 0; }
@@ -382,7 +382,7 @@ view fills its height, the next hours' chart taking what is left. The Frame's fu
   <div class="ws-card ws-now">
     <div class="ws-head">
       <span class="title title--small lg:title--base">{{ main.name | escape }}</span>
-      <span class="label label--small lg:label--base value--tnums">H {{ main.hi }}{{ deg }} · L {{ main.lo }}{{ deg }}</span>
+      <span class="ws-hl title title--small lg:title--large value--tnums">H {{ main.hi }}{{ deg }} · L {{ main.lo }}{{ deg }}</span>
     </div>
     <div class="ws-main">
       {% render 'icon', name: main.icon %}
