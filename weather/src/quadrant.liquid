@@ -21,8 +21,8 @@ temperature).
 </style>
 <div class="layout layout--col layout--center layout--stretch-x">
   <div class="wq">
-    {% render 'now_box', main: main, deg: deg %}
-    {% render 'hour_strip', main: main, deg: deg, step: 3 %}
+    {% render 'now_box', main: main, to: to %}
+    {% render 'hour_strip', main: main, to: to, step: 3 %}
   </div>
 </div>
 {% endif %}

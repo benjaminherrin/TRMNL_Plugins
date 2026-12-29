@@ -29,3 +29,12 @@ custom_fields:
   name: Place
   description: The place to show, by its name in the sender's settings. Blank, or a name that was not sent, shows the first.
   optional: true
+- keyname: temperature
+  field_type: select
+  name: Temperature
+  description: °F or °C on this plugin's screens. As sent, it follows units in the sender's settings, as wind and rain always do.
+  options:
+  - As sent: sent
+  - °F: fahrenheit
+  - °C: celsius
+  default: sent

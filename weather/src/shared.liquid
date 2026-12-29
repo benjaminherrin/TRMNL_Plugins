@@ -4,7 +4,7 @@ weather-webhook/weatherkit_sender.py sends the same from Apple's WeatherKit. Var
 wind's unit), updated (the time), source (the title bar's credit), credit (the Frame's longer one), problem (why there are no
 places). Each place: name, temp, feels, cond (a word), icon, wind, humidity, uv, hi, lo, hours (the next 12) [{h, f: feels-like, p:
 chance of rain, a: its amount, 0.04" or 1.2 mm, i: icon}], days (7) [{d, hi, lo, p, i}], alerts (2 at most, the most severe first) [{text,
-by: the agency, WeatherKit only}]
+by: the agency, WeatherKit only}] (temperatures may have decimals: "degrees" below rounds them, and changes their unit)
 and map (radar, lines: the addresses of the radar and of the same area's county and state lines, in the Frame's size; time; toward:
 which way the rain moves, in degrees from north, left out when there is no telling; toward_by: whose wind says so, WeatherKit only),
 empty where there is no radar. The first place is the one shown, or the one named in the webhook plugin's Place setting; the
@@ -30,7 +30,9 @@ others are listed in the half vertical view, for which transform.js gives them a
 {%- endif -%}
 {%- comment -%} The agency of the worst alert: in the bottom bar where it is wide enough, else beside the alert. {%- endcomment -%}
 {%- assign alert_first = main.alerts | first -%}{%- assign alert_by = alert_first.by -%}
-{%- assign deg = "°" -%}
+{%- comment -%} The webhook plugin's Temperature setting: C or F when it asks for another unit than was sent. {%- endcomment -%}
+{%- assign wx_unit = trmnl.plugin_settings.custom_fields_values.temperature -%}{%- assign to = "" -%}
+{%- if wx_unit == "celsius" and units == "F" -%}{%- assign to = "C" -%}{%- elsif wx_unit == "fahrenheit" and units == "C" -%}{%- assign to = "F" -%}{%- endif -%}
 {%- comment -%} Feels-like is the big figure everywhere, the actual temperature the smaller one. {%- endcomment -%}
 {%- capture main_details -%}{% if main.wind != nil %}Wind {{ main.wind }} {{ speed }}{% endif %}{% if main.humidity != nil %} · humidity {{ main.humidity }}%{% endif %}{% if main.uv != nil %} · UV {{ main.uv }}{% endif %}{%- endcapture -%}
 
@@ -40,6 +42,9 @@ others are listed in the half vertical view, for which transform.js gives them a
   <span class="label label--large label--gray 1bit:text--black text--center">{{ problem | default: "The first forecast has not arrived yet." }}</span>
 </div>
 {%- endcapture -%}
+
+{%- comment -%} A temperature as a whole number with its °, changed to C or F when "to" says so. {%- endcomment -%}
+{% template degrees %}{%- if value != nil -%}{%- if to == "C" -%}{{ value | minus: 32 | times: 5 | divided_by: 9.0 | round }}{%- elsif to == "F" -%}{{ value | times: 1.8 | plus: 32 | round }}{%- else -%}{{ value | round }}{%- endif -%}{%- endif -%}°{% endtemplate %}
 
 {% template title_bar %}
 <style>
@@ -184,14 +189,14 @@ twelve hours. day_list: the week, a row a day. other_places: up to 3 places othe
 <div class="sv-now{% if main.alerts.size > 0 %} sv-now--alert{% endif %}">
   <div class="sv-head">
     <span class="title title--small lg:title--base">{{ main.name | escape }}</span>
-    <span class="title title--small lg:title--medium value--tnums">H {{ main.hi }}{{ deg }} · L {{ main.lo }}{{ deg }}</span>
+    <span class="title title--small lg:title--medium value--tnums">H {% render "degrees", value: main.hi, to: to %} · L {% render "degrees", value: main.lo, to: to %}</span>
   </div>
   <div class="sv-main">
     {% render 'icon', name: main.icon %}
-    <span class="value value--xlarge lg:value--xxlarge value--tnums">{{ main.feels }}{{ deg }}</span>
+    <span class="value value--xlarge lg:value--xxlarge value--tnums">{% render "degrees", value: main.feels, to: to %}</span>
     <div class="sv-cond">
       <span class="title title--small lg:title--medium">{{ main.cond }}</span>
-      <span class="label label--small lg:label--base value--tnums">Feels like · {{ main.temp }}{{ deg }} actual</span>
+      <span class="label label--small lg:label--base value--tnums">Feels like · {% render "degrees", value: main.temp, to: to %} actual</span>
     </div>
   </div>
   {% unless pill == false %}{% for alert in main.alerts limit: 1 %}<div class="sv-alert"><span class="sv-pill label label--small lg:label--base">{{ alert.text | escape }}</span>{% if alert.by %}<span class="label label--small lg:label--base">{{ alert.by | escape }}</span>{% endif %}</div>{% endfor %}{% endunless %}
@@ -204,7 +209,7 @@ twelve hours. day_list: the week, a row a day. other_places: up to 3 places othe
   <div class="sv-hour">
     <span class="label label--small lg:label--base label--gray 1bit:text--black">{{ hour.h }}</span>
     {% render 'icon', name: hour.i %}
-    <span class="label label--base lg:label--large text--bold value--tnums">{{ hour.f }}{{ deg }}</span>
+    <span class="label label--base lg:label--large text--bold value--tnums">{% render "degrees", value: hour.f, to: to %}</span>
     <span class="label label--small lg:label--base value--tnums">{% if hour.p > 0 %}{{ hour.p }}%{% else %}Dry{% endif %}</span>
   </div>
   {%- endif -%}{%- endfor -%}
@@ -217,7 +222,7 @@ twelve hours. day_list: the week, a row a day. other_places: up to 3 places othe
   <div class="sv-day">
     <span class="label label--small lg:label--base text--bold">{{ day.d }}</span>
     {% render 'icon', name: day.i %}
-    <span class="label label--small lg:label--base value--tnums"><b>{{ day.hi }}{{ deg }}</b>&nbsp;/&nbsp;{{ day.lo }}{{ deg }}</span>
+    <span class="label label--small lg:label--base value--tnums"><b>{% render "degrees", value: day.hi, to: to %}</b>&nbsp;/&nbsp;{% render "degrees", value: day.lo, to: to %}</span>
     <span class="label label--small lg:label--base value--tnums">{% if day.p > 0 %}{{ day.p }}%{% else %}Dry{% endif %}</span>
   </div>
   {%- endfor -%}
@@ -236,7 +241,7 @@ twelve hours. day_list: the week, a row a day. other_places: up to 3 places othe
     <span class="label label--small lg:label--base text--bold">{{ place.name | escape }}</span>
     {% render 'icon', name: place.icon %}
     <span class="{% if alert %}sv-pill label label--small{% else %}label label--small lg:label--base{% endif %}">{% if alert %}{{ alert.text | escape }}{% else %}{{ place.cond }}{% endif %}</span>
-    <span class="label label--small lg:label--base text--bold value--tnums">{{ place.feels }}{{ deg }}</span>
+    <span class="label label--small lg:label--base text--bold value--tnums">{% render "degrees", value: place.feels, to: to %}</span>
   </div>
   {%- endfor -%}
 </div>
@@ -382,17 +387,17 @@ view fills its height, the next hours' chart taking what is left. The Frame's fu
   <div class="ws-card ws-now">
     <div class="ws-head">
       <span class="title title--small lg:title--base">{{ main.name | escape }}</span>
-      <span class="ws-hl title title--small lg:title--large value--tnums">H {{ main.hi }}{{ deg }} · L {{ main.lo }}{{ deg }}</span>
+      <span class="ws-hl title title--small lg:title--large value--tnums">H {% render "degrees", value: main.hi, to: to %} · L {% render "degrees", value: main.lo, to: to %}</span>
     </div>
     <div class="ws-main">
       {% render 'icon', name: main.icon %}
       <div class="ws-temp">
-        <span class="value value--xlarge lg:value--xxlarge value--tnums">{{ main.feels }}{{ deg }}</span>
+        <span class="value value--xlarge lg:value--xxlarge value--tnums">{% render "degrees", value: main.feels, to: to %}</span>
       </div>
       <div class="ws-cond">
         {%- comment -%} Feels like, the actual temperature, then the condition. {%- endcomment -%}
         <span class="label label--small lg:label--base">Feels like</span>
-        <span class="label label--small lg:label--base value--tnums">{{ main.temp }}{{ deg }} actual</span>
+        <span class="label label--small lg:label--base value--tnums">{% render "degrees", value: main.temp, to: to %} actual</span>
         <span class="title title--small lg:title--large" data-clamp="1">{{ main.cond }}</span>
         {% for alert in main.alerts limit: 1 %}<span class="ws-pill label label--small lg:label--base">{{ alert.text | escape }}</span>{% if alert.by %}<span class="ws-by label label--small">{{ alert.by | escape }}</span>{% endif %}{% endfor %}
       </div>
@@ -419,7 +424,7 @@ view fills its height, the next hours' chart taking what is left. The Frame's fu
         {%- assign y = hour.f | minus: low | times: 80 | divided_by: spread | plus: 10 -%}
         {%- assign left = forloop.index0 | times: 100.0 | plus: 50 | divided_by: count -%}
         <i class="ws-pt" style="left: {{ left }}%; bottom: {{ y }}%"></i>
-        <span class="ws-ptl label label--small lg:label--base text--bold value--tnums" style="left: {{ left }}%; bottom: {{ y }}%">{{ hour.f }}{{ deg }}</span>
+        <span class="ws-ptl label label--small lg:label--base text--bold value--tnums" style="left: {{ left }}%; bottom: {{ y }}%">{% render "degrees", value: hour.f, to: to %}</span>
       {%- endif -%}{%- endfor -%}
     </div>
     <div class="ws-bars">{% for hour in hours %}<div>{% if hour.p > 0 %}<i style="height: {{ hour.p }}%"></i>{% endif %}</div>{% endfor %}</div>
@@ -436,7 +441,7 @@ view fills its height, the next hours' chart taking what is left. The Frame's fu
         <div class="ws-dayhead">{% render 'icon', name: day.i %}<span class="label label--small lg:label--base text--bold">{{ day.d }}</span></div>
         <div class="ws-dayrow">
           <div class="ws-range"><span class="ws-track"></span><i style="top: {{ top }}%; bottom: {{ bottom }}%"></i></div>
-          <div class="ws-hilo value--tnums"><span class="label label--small lg:label--base text--bold">{{ day.hi }}{{ deg }}</span><span class="label label--small lg:label--base">{{ day.lo }}{{ deg }}</span></div>
+          <div class="ws-hilo value--tnums"><span class="label label--small lg:label--base text--bold">{% render "degrees", value: day.hi, to: to %}</span><span class="label label--small lg:label--base">{% render "degrees", value: day.lo, to: to %}</span></div>
         </div>
         <span class="label label--small lg:label--base value--tnums">{% if day.p > 0 %}{{ day.p }}%{% else %}Dry{% endif %}</span>
       </div>

@@ -91,11 +91,11 @@ WeatherKit's terms ask.
     <span class="wf-name">{{ main.name | escape }}</span>
     <div class="wf-now">
       {% render 'icon', name: main.icon %}
-      <span class="wf-temp">{{ main.feels }}{{ deg }}</span>
-      <span class="wf-actual"><span>feels like</span><span><b>{{ main.temp }}{{ deg }}</b> actual</span></span>
+      <span class="wf-temp">{% render "degrees", value: main.feels, to: to %}</span>
+      <span class="wf-actual"><span>feels like</span><span><b>{% render "degrees", value: main.temp, to: to %}</b> actual</span></span>
     </div>
     <span class="wf-cond">{{ main.cond }}</span>
-    <span class="wf-hilo">H {{ main.hi }}{{ deg }} · L {{ main.lo }}{{ deg }}</span>
+    <span class="wf-hilo">H {% render "degrees", value: main.hi, to: to %} · L {% render "degrees", value: main.lo, to: to %}</span>
     <span class="wf-detail">{{ main_details }}</span>
     {% for alert in main.alerts %}<span class="wf-alert">{{ alert.text | escape }}</span>{% endfor %}
   </div>
@@ -132,7 +132,7 @@ WeatherKit's terms ask.
         {%- if odd == 0 -%}
         <text x="{{ x }}" y="378" text-anchor="middle" font-size="40">{{ hour.h }}</text>
         {%- capture dots -%}{{ dots }}<circle cx="{{ x }}" cy="{{ y }}" r="11" fill="#000"/>{%- endcapture -%}
-        {%- capture labels -%}{{ labels }}<text x="{{ x }}" y="{{ y | minus: 26 }}" text-anchor="middle" font-size="48" font-weight="600" stroke="#fff" stroke-width="12" paint-order="stroke">{{ hour.f }}{{ deg }}</text>{%- endcapture -%}
+        {%- capture labels -%}{{ labels }}<text x="{{ x }}" y="{{ y | minus: 26 }}" text-anchor="middle" font-size="48" font-weight="600" stroke="#fff" stroke-width="12" paint-order="stroke">{% render "degrees", value: hour.f, to: to %}</text>{%- endcapture -%}
         {%- endif -%}
       {%- endfor -%}
       <polyline points="{{ points | strip }}" fill="none" stroke="#000" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
@@ -145,8 +145,8 @@ WeatherKit's terms ask.
       <div class="wf-day">
         <span class="wf-day-name">{{ day.d }}</span>
         {% render 'icon', name: day.i %}
-        <span class="wf-day-hilo">{{ day.hi }}{{ deg }}</span>
-        <span class="wf-day-lo">{{ day.lo }}{{ deg }}</span>
+        <span class="wf-day-hilo">{% render "degrees", value: day.hi, to: to %}</span>
+        <span class="wf-day-lo">{% render "degrees", value: day.lo, to: to %}</span>
         <span class="wf-day-rain">{% if day.p > 0 %}{{ day.p }}%{% else %}Dry{% endif %}</span>
       </div>
       {% endfor %}

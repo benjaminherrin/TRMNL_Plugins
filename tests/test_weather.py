@@ -91,7 +91,7 @@ class WeatherKitTest(unittest.TestCase):
         made = weatherkit_sender.payload(SETTINGS, ANSWERS, NOW)
         self.assertEqual(json.loads((WEBHOOK / "tests" / "samples" / "default" / "data.json").read_text(encoding="utf-8")), made)
         kansas, paris = made["places"]
-        self.assertEqual((81, 84, "3p", "Today", 83), (kansas["temp"], kansas["feels"], kansas["hours"][0]["h"], kansas["days"][0]["d"], kansas["hi"]))
+        self.assertEqual((81.3, 84.4, "3p", "Today", 82.6), (kansas["temp"], kansas["feels"], kansas["hours"][0]["h"], kansas["days"][0]["d"], kansas["hi"]))
         self.assertEqual([{"text": "Severe Thunderstorm Watch", "by": "National Weather Service"}], kansas["alerts"])  # the other has ended
         self.assertEqual(("10p", "partly-night", {}), (paris["hours"][0]["h"], paris["hours"][-1]["i"], paris["map"]))
 
@@ -102,7 +102,7 @@ class WeatherKitTest(unittest.TestCase):
 
     def test_metric_units_and_a_place_without_an_answer(self):
         made = weatherkit_sender.payload({**SETTINGS, "units": "metric"}, {"Paris": ANSWERS["Paris"]}, NOW)
-        self.assertEqual(("C", "km/h", "10:20 pm", ["Paris"], 15), (made["units"], made["speed"], made["updated"],
+        self.assertEqual(("C", "km/h", "10:20 pm", ["Paris"], 15.2), (made["units"], made["speed"], made["updated"],
                                                                      [place["name"] for place in made["places"]], made["places"][0]["temp"]))
 
     def test_the_two_most_severe_alerts_each_once(self):

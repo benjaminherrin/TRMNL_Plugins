@@ -120,7 +120,8 @@ def clock(moment):
 
 
 def degrees(celsius, metric):
-    return None if celsius is None else round(celsius if metric else celsius * 9 / 5 + 32)
+    """With one decimal: the layouts round it, after changing it to the other unit where the plugin's settings ask for that."""
+    return None if celsius is None else round(celsius if metric else celsius * 9 / 5 + 32, 1)
 
 
 def percent(fraction):

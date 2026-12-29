@@ -40,12 +40,12 @@ OG with a radar the week has two days, or none when there are other places; with
 <div class="layout layout--col layout--top layout--stretch-x">
   <div class="wv{% if main.map.radar %} wv--radar{% endif %}{% if places.size > 1 %} wv--others{% endif %}">
     <div class="wv-top">
-      {% render 'now_box', main: main, deg: deg %}
+      {% render 'now_box', main: main, to: to %}
       {% render 'radar', main: main, model: trmnl.device.model, classes: "wv-radar" %}
     </div>
-    {% render 'hour_strip', main: main, deg: deg, step: 2 %}
-    {% render 'other_places', places: places, main_name: main.name, deg: deg %}
-    {% render 'day_list', main: main, deg: deg %}
+    {% render 'hour_strip', main: main, to: to, step: 2 %}
+    {% render 'other_places', places: places, main_name: main.name, to: to %}
+    {% render 'day_list', main: main, to: to %}
   </div>
 </div>
 {% endif %}

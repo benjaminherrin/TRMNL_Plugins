@@ -31,8 +31,8 @@ class PluginsTest(unittest.TestCase):
             self.assertEqual(settings(name).count("- keyname:"), len(fields) + 1, name)
             code = settings(name).split("custom_fields:", 1)[0] + "".join(
                 file.read_text(encoding="utf-8") for file in (ROOT / name / "src").iterdir() if file.name != "settings.yml")
-            if name == "weather":  # its layouts also serve weather-webhook, which has a Place setting
-                code = code.replace("custom_fields_values.place ", "")
+            if name == "weather":  # its layouts also serve weather-webhook, which has a Place and a Temperature setting
+                code = re.sub(r"custom_fields_values\.(place|temperature) ", "", code)
             used = set(re.findall(r"(?:custom_fields_values|values|fields|tx_fields)\.(\w+)", code))
             self.assertLessEqual(used, fields, name)
             for field in fields:
