@@ -47,6 +47,14 @@ class OpenMeteoTest(unittest.TestCase):
         self.assertEqual(("3p", hourly["precipitation_probability"][1], '0.01"'), (hours[0]["h"], hours[0]["p"], hours[0]["a"]))
         self.assertEqual((hourly["precipitation_probability"][12], ""), (hours[11]["p"], hours[11]["a"]))
 
+    def test_the_radars_arrow_points_where_the_upper_wind_blows(self):
+        settings, data = sample("weather")
+        self.assertEqual(82, transform(settings, data)["places"][0]["map"]["toward"])  # the wind comes from 262 degrees
+        for units, speed, direction, toward in (("imperial", 4.9, 262, None), ("imperial", 5, 0, 180), ("metric", 7.9, 262, None),
+                                                ("metric", 8, 179.6, 0), ("imperial", None, None, None)):
+            data["IDX_0"]["current"].update(wind_speed_700hPa=speed, wind_direction_700hPa=direction)
+            self.assertEqual(toward, transform({**settings, "units": units}, data)["places"][0]["map"].get("toward"))
+
     def test_one_place_outside_the_united_states(self):
         found = transform(*sample("weather", "metric"))
         self.assertEqual(("C", "km/h", 1), (found["units"], found["speed"], len(found["places"])))
@@ -87,6 +95,11 @@ class WeatherKitTest(unittest.TestCase):
         self.assertEqual([{"text": "Severe Thunderstorm Watch", "by": "National Weather Service"}], kansas["alerts"])  # the other has ended
         self.assertEqual(("10p", "partly-night", {}), (paris["hours"][0]["h"], paris["hours"][-1]["i"], paris["map"]))
 
+    def test_the_radars_arrow_names_whose_wind_it_is(self):
+        self.assertEqual({"toward": 55, "toward_by": "Open-Meteo.com"}, weatherkit_sender.heading({"wind_speed_700hPa": 8, "wind_direction_700hPa": 235}))
+        for wind in (None, {}, {"wind_speed_700hPa": 7.9, "wind_direction_700hPa": 235}, {"wind_speed_700hPa": None, "wind_direction_700hPa": None}):
+            self.assertEqual({}, weatherkit_sender.heading(wind))
+
     def test_metric_units_and_a_place_without_an_answer(self):
         made = weatherkit_sender.payload({**SETTINGS, "units": "metric"}, {"Paris": ANSWERS["Paris"]}, NOW)
         self.assertEqual(("C", "km/h", "10:20 pm", ["Paris"], 15), (made["units"], made["speed"], made["updated"],
@@ -113,6 +126,8 @@ class WeatherKitTest(unittest.TestCase):
         for part in ("hours", "days", "alerts"):
             self.assertEqual(set(ours[part][0]), set(theirs[part][0]) - {"by"}, part)  # only WeatherKit's alerts name their agency
         buffalo = {"name": "Buffalo", "latitude": 42.8864, "longitude": -78.8784, "timezone": "America/New_York"}
+        self.assertEqual(82, ours["map"].pop("toward"))
+        self.assertEqual({"toward", "toward_by"}, set(theirs["map"]) - set(ours["map"]))  # only WeatherKit's names whose wind it is
         self.assertEqual(ours["map"], weatherkit_sender.radar(buffalo, SETTINGS, datetime.fromisoformat(settings["now"])))
 
     @unittest.skipUnless(OPENSSL, "openssl is needed to sign in to WeatherKit")

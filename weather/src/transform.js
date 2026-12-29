@@ -53,6 +53,12 @@ function radar(latitude, longitude, zone, now, offset) {
   };
 }
 
+// Which way the rain on the radar moves, in degrees from north: with the wind about 3 km up (700 hPa), an estimate. Nothing when
+// that wind is under 8 km/h, too weak to say.
+function heading({ wind_speed_700hPa: speed, wind_direction_700hPa: from }, metric) {
+  return from == null || !(speed * (metric ? 1 : 1.609344) >= 8) ? {} : { toward: Math.round(from + 180) % 360 };
+}
+
 // The two most severe alerts, each name once.
 function alertsOf(answer) {
   const rank = ({ severity }) => SEVERITY[String(severity ?? '').toLowerCase()] ?? 4;
@@ -69,6 +75,7 @@ function summary([name], { current }, alerts) {
 
 function placeOf(place, forecast, alerts, metric, now) {
   const { current, hourly, daily } = forecast, [, latitude, longitude] = place;
+  const map = radar(latitude, longitude, forecast.timezone, now, forecast.utc_offset_seconds);
   const days = daily.time.map((date, i) => ({
     d: i ? new Date(`${date}T12:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }) : 'Today',
     hi: whole(daily.temperature_2m_max[i]), lo: whole(daily.temperature_2m_min[i]), p: daily.precipitation_probability_max[i] ?? 0,
@@ -79,7 +86,7 @@ function placeOf(place, forecast, alerts, metric, now) {
     a: amount(hourly.precipitation[i + 1], metric), i: condition(hourly.weather_code[i + 1], hourly.is_day[i])[1] }));
   return { ...summary(place, forecast, alerts), temp: whole(current.temperature_2m), wind: whole(current.wind_speed_10m),
     humidity: whole(current.relative_humidity_2m), uv: whole(current.uv_index), hi: days[0].hi, lo: days[0].lo, hours, days,
-    map: radar(latitude, longitude, forecast.timezone, now, forecast.utc_offset_seconds) };
+    map: map.radar ? { ...map, ...heading(current, metric) } : map };
 }
 
 function run(input, now = new Date()) {

@@ -5,7 +5,8 @@ wind's unit), updated (the time), source (the title bar's credit), credit (the F
 places). Each place: name, temp, feels, cond (a word), icon, wind, humidity, uv, hi, lo, hours (the next 12) [{h, f: feels-like, p:
 chance of rain, a: its amount, 0.04" or 1.2 mm, i: icon}], days (7) [{d, hi, lo, p, i}], alerts (2 at most, the most severe first) [{text,
 by: the agency, WeatherKit only}]
-and map (radar, lines: the addresses of the radar and of the same area's county and state lines, in the Frame's size; time),
+and map (radar, lines: the addresses of the radar and of the same area's county and state lines, in the Frame's size; time; toward:
+which way the rain moves, in degrees from north, left out when there is no telling; toward_by: whose wind says so, WeatherKit only),
 empty where there is no radar. The first place is the one shown, or the one named in the webhook plugin's Place setting; the
 others are listed in the half vertical view, for which transform.js gives them a name, feels, cond, icon and alerts only.
 {%- endcomment -%}
@@ -47,10 +48,11 @@ others are listed in the half vertical view, for which transform.js gives them a
   .title_bar .wx-when { white-space: pre; }
   .title_bar .wx-by { white-space: pre; }
   .screen--portrait:is(.screen--og_png, .screen--ogv2) .title_bar .wx-by { display: none; }  /* No room: it is beside the alert (ws-by). */
+  :is(.screen--og_png, .screen--ogv2) .title_bar .wx-title { display: none; }  /* The OG's half vertical view: both credits need the room. */
 </style>
 <div class="title_bar">
-  <span class="title">Weather</span>
-  <span class="instance">{% if by %}<span class="wx-by">Alert: {{ by | escape }} · </span>{% endif %}{% if source_mark != "" %}{{ source_mark }}{% else %}{{ source }}{% endif %}{% if updated %}<span class="wx-when"> · {{ updated }}</span>{% endif %}</span>
+  <span class="title{% if narrow and wind_by %} wx-title{% endif %}">Weather</span>
+  <span class="instance">{% if by %}<span class="wx-by">Alert: {{ by | escape }} · </span>{% endif %}{% if source_mark != "" %}{{ source_mark }}{% else %}{{ source }}{% endif %}{% if wind_by %}<span class="wx-when"> · {{ wind_by | escape }}</span>{% endif %}{% if updated %}<span class="wx-when"> · {{ updated }}</span>{% endif %}</span>
 </div>
 {% endtemplate %}
 
@@ -93,6 +95,12 @@ lines on white; on the TRMNL Frame the sun is yellow and rain and snow blue (ful
 </svg>
 {% endtemplate %}
 
+{%- comment -%} "moving" and an arrow, after the radar's time: which way the rain moves (toward: degrees from north; nothing without
+it). The arrow takes no height of its own, so the caption keeps its size. {%- endcomment -%}
+{% template radar_arrow %}
+{%- if toward %} · moving <svg viewBox="0 0 24 24" role="img" aria-label="Moving toward {{ toward }}°" style="display: inline-block; width: {{ size }}px; height: {{ size }}px; margin: -4px 0 -4px 0.15em; vertical-align: {{ drop | default: "-0.2em" }}; transform: rotate({{ toward }}deg);"><path d="M12 22V3M4 11L12 3L20 11" fill="none" stroke="#000" stroke-width="{{ stroke }}"/></svg>{% endif -%}
+{% endtemplate %}
+
 {%- comment -%} The main place's radar (NOAA's mosaic, the contiguous United States only) on the OG and X: dithered to the
 screen's grays, the county and state lines over it, a ring at the place, the radar's time. {%- endcomment -%}
 {% template radar %}
@@ -112,6 +120,9 @@ screen's grays, the county and state lines over it, a ring at the place, the rad
   .wr-pin { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; box-sizing: border-box;
     border: 5px solid #000; border-radius: 50%; background: #fff; }
   .wr-cap { position: absolute; left: 0; top: 0; padding: 4px 14px 6px; background: #fff; border-bottom-right-radius: 14px; white-space: nowrap; }
+  /* The OG's half vertical view has no room for the word before the time and the arrow after it. */
+  .wr { container-type: inline-size; container-name: wr; }
+  @container wr (max-width: 175px) { .wr-word { display: none; } }
 </style>
 <div class="wr {{ classes }}">
   {%- comment -%} The OG shows the radar at most 440 px wide and loads a smaller file; the X and the Frame load the large one, so it is never
@@ -121,7 +132,8 @@ screen's grays, the county and state lines over it, a ring at the place, the rad
   <img class="image-dither" loading="lazy" src="{{ radar }}" alt="Radar around {{ main.name | escape }}">
   <img class="wr-lines" loading="lazy" src="{{ main.map.lines | replace: large, small }}" alt="">
   <span class="wr-pin"></span>
-  <span class="wr-cap label label--base">Radar · {{ main.map.time }}</span>
+  {%- assign arrow = 26 -%}{%- assign stroke = 3 -%}{%- assign drop = "-0.35em" -%}{%- if model contains "og_" -%}{%- assign arrow = 13 -%}{%- assign stroke = 4 -%}{%- assign drop = "-0.2em" -%}{%- endif -%}
+  <span class="wr-cap label label--base"><span{% if main.map.toward %} class="wr-word"{% endif %}>Radar ·&nbsp;</span>{{ main.map.time }}{% render 'radar_arrow', toward: main.map.toward, size: arrow, stroke: stroke, drop: drop %}</span>
 </div>
 {%- endif -%}
 {% endtemplate %}
@@ -431,7 +443,7 @@ view fills its height, the next hours' chart taking what is left. The Frame's fu
 </div>
 {% endif %}
 {%- endcapture -%}
-{%- capture lp_full_title -%}{% render 'title_bar', by: alert_by, source: source, source_mark: source_mark, updated: updated %}{%- endcapture -%}
+{%- capture lp_full_title -%}{% render 'title_bar', by: alert_by, wind_by: main.map.toward_by, source: source, source_mark: source_mark, updated: updated %}{%- endcapture -%}
 {%- comment -%}
 The Frame's split views: a half or a quarter of its 2560 by 1440 has about as many pixels as a whole OG or X, so each shows the
 plugin's full layout (lp_full, and lp_full_title where full.liquid adds the title bar itself), drawn as an X screen of at least

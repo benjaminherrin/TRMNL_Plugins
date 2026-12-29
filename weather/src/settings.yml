@@ -7,7 +7,7 @@ dark_mode: 'no'
 static_data: ''
 polling_verb: get
 # From the places field, one a line ("Name, latitude, longitude"; at most 4, any other line skipped): Open-Meteo's forecast for the
-# first place, the weather now for the others in one address, then the National Weather Service's alerts for each place west of
+# first place (with the wind at 700 hPa, for the radar's arrow), the weather now for the others in one address, then the National Weather Service's alerts for each place west of
 # 64 W or east of 144 E (the United States and its territories). transform.js reads the same lines in the same order.
 polling_url: |-
   {%- assign rows = place_list | strip | newline_to_br | split: "<br />" -%}
@@ -23,7 +23,7 @@ polling_url: |-
   https://api.weather.gov/alerts/active?status=actual&point={{ lat }},{{ lon }}{%- endcapture -%}{%- endif -%}
   {%- endif -%}
   {%- endfor -%}
-  https://api.open-meteo.com/v1/forecast?latitude={{ first_lat }}&longitude={{ first_lon }}&timezone=auto&forecast_days=7&forecast_hours=13&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m,uv_index&hourly=apparent_temperature,precipitation_probability,precipitation,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max{% unless units == "metric" %}&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch{% endunless %}
+  https://api.open-meteo.com/v1/forecast?latitude={{ first_lat }}&longitude={{ first_lon }}&timezone=auto&forecast_days=7&forecast_hours=13&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m,uv_index,wind_speed_700hPa,wind_direction_700hPa&hourly=apparent_temperature,precipitation_probability,precipitation,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max{% unless units == "metric" %}&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch{% endunless %}
   {% if lats != "" %}https://api.open-meteo.com/v1/forecast?latitude={{ lats | remove_first: "," }}&longitude={{ lons | remove_first: "," }}&current=apparent_temperature,is_day,weather_code{% unless units == "metric" %}&temperature_unit=fahrenheit{% endunless %}{% endif %}
   {{ alerts }}
 polling_headers: ''

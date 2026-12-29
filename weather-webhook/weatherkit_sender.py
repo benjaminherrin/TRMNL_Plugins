@@ -3,7 +3,8 @@
 
     python3 weatherkit_sender.py SETTINGS.json [--dry-run]
 
-Asks WeatherKit once for each place, and posts them all to each webhook address, in the format of ../weather/src/transform.js.
+Asks WeatherKit once for each place, and Open-Meteo for the wind that moves the rain on the radar, and posts all places to each
+webhook address, in the format of ../weather/src/transform.js.
 Run it on a schedule, every 15 minutes for example. Needs Python 3.9 or later and openssl, nothing else. SETTINGS.json is
 weatherkit.example.json filled in; it and the key are secrets, so keep them readable by one account only (chmod 600).
 --dry-run prints what would be sent, without sending it. Setup: the repository's wiki, page Weather.
@@ -24,6 +25,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 API = "https://weatherkit.apple.com/api/v1/weather/en"
+WIND = "https://api.open-meteo.com/v1/forecast"
 RADAR = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows"
 LINES = "https://tigerweb.geo.census.gov/arcgis/services/TIGERweb/tigerWMS_Current/MapServer/WMSServer"
 # NOAA's radar mosaic covers the contiguous United States: the places in these time zones.
@@ -94,6 +96,21 @@ def fetch(place, sign_in, now):
         return json.load(response)
 
 
+def upper_wind(place):
+    """The wind about 3 km up (700 hPa), which WeatherKit does not have: Open-Meteo's, for a place with a radar."""
+    query = urllib.parse.urlencode({"latitude": f"{place['latitude']:.2f}", "longitude": f"{place['longitude']:.2f}",
+                                    "current": "wind_speed_700hPa,wind_direction_700hPa"})
+    with urllib.request.urlopen(f"{WIND}?{query}", timeout=20) as response:
+        return json.load(response).get("current")
+
+
+def heading(wind):
+    """Which way the rain on the radar moves, in degrees from north, with that wind: an estimate. Nothing when the wind is under
+    8 km/h, too weak to say."""
+    speed, source = ((wind or {}).get(f"wind_{part}_700hPa") for part in ("speed", "direction"))
+    return {} if source is None or (speed or 0) < 8 else {"toward": round(source + 180) % 360, "toward_by": "Open-Meteo.com"}
+
+
 def parsed(text):
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
@@ -139,11 +156,12 @@ def place_data(place, answer, settings, now):
                          "lo": degrees(day["temperatureMin"], metric), "p": percent(day.get("precipitationChance")),
                          "i": condition(day["conditionCode"])[1]})
     word, icon = condition(current["conditionCode"], current.get("daylight", True))
+    around = radar(place, settings, now)
     return {"name": place["name"][:24], "temp": degrees(current["temperature"], metric),
             "feels": degrees(current["temperatureApparent"], metric), "cond": word, "icon": icon,
             "wind": round(current["windSpeed"] / (1 if metric else 1.609344)), "humidity": percent(current["humidity"]),
             "uv": current["uvIndex"], "hi": days[0]["hi"], "lo": days[0]["lo"], "hours": hours[:HOURS], "days": days[:DAYS],
-            "alerts": alerts_of(answer, now), "map": radar(place, settings, now)}
+            "alerts": alerts_of(answer, now), "map": around and {**around, **heading(answer.get("upperWind"))}}
 
 
 def alerts_of(answer, now):
@@ -207,6 +225,12 @@ def main():
         except (OSError, ValueError) as error:
             failed = True
             print(f"WeatherKit did not answer for {place['name']}: {reason(error)}", file=sys.stderr)
+            continue
+        if RADAR_ZONES.fullmatch(place["timezone"]):
+            try:
+                answers[place["name"]]["upperWind"] = upper_wind(place)
+            except (OSError, ValueError) as error:  # The weather is sent all the same, without the radar's arrow.
+                print(f"Open-Meteo did not answer for {place['name']}: {reason(error)}", file=sys.stderr)
     if not answers:
         return 1
     data = payload(settings, answers, now)

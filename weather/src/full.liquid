@@ -104,7 +104,7 @@ WeatherKit's terms ask.
     {%- comment -%} Before v1.1.4 the sender sent the lines at two sizes. {%- endcomment -%}
     <img class="wf-lines" src="{{ main.map.lines_large | default: main.map.lines }}" alt="">
     <span class="wf-pin"></span>
-    <span class="wf-caption">Radar · {{ main.map.time }} · NOAA · US Census</span>
+    <span class="wf-caption">Radar · {{ main.map.time }}{% render 'radar_arrow', toward: main.map.toward, size: 40, stroke: 3 %} · NOAA · US Census{% if main.map.toward_by %} · {{ main.map.toward_by | escape }}{% endif %}</span>
   </div>
   <div class="wf-bottom">
   {%- comment -%} The next hours: a line through the feels-like temperatures (labelled every other hour) over blue bars
