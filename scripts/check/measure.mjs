@@ -1,14 +1,14 @@
-// Run inside the check container: opens each render in the container's Chromium and measures it. A render fails on leaked template
+// Run inside the check container: opens each render in the container's Chromium, as many at a time as JOBS says, and measures it. A render fails on leaked template
 // text, on text cut off by the view or by a box that hides overflow (an ellipsis is allowed), with too little room under it, or
 // on a picture fetched but not shown.
 import puppeteer from '/var/www/html/node_modules/puppeteer/lib/puppeteer/puppeteer.js';
 import fs from 'node:fs';
 
 const out = '/tmp/lpcheck/out', NEED = 4; // px under the lowest text
-const index = JSON.parse(fs.readFileSync(`${out}/index.json`, 'utf8'));
-const browser = await puppeteer.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox', '--disable-dev-shm-usage'] });
-const page = await browser.newPage();
-const results = [];
+// Each run of render.php lists what it rendered.
+const index = fs.readdirSync(out).filter((file) => /^index\d+\.json$/.test(file))
+  .flatMap((file) => JSON.parse(fs.readFileSync(`${out}/${file}`, 'utf8'))).sort((a, b) => (a.key < b.key ? -1 : 1));
+const results = [], waiting = [...index.keys()];
 
 function measure() {
   const view = document.querySelector('.view');
@@ -57,8 +57,8 @@ function measure() {
   return { spare: Math.round((floor - low) / scale), unseen, leaked, cut: cut.slice(0, 3), cuts: cut.length };
 }
 
-for (const item of index) {
-  if (!item.ok) { results.push({ key: item.key, error: item.error }); continue; }
+async function measureOne(page, item) {
+  if (!item.ok) return { key: item.key, error: item.error };
   await page.setViewport({ width: parseInt(item.vars['--screen-w']), height: parseInt(item.vars['--screen-h']) });
   await page.goto(`file://${out}/${item.key}.html`, { waitUntil: 'networkidle0', timeout: 60000 });
   await new Promise((resolve) => setTimeout(resolve, 300));
@@ -66,9 +66,16 @@ for (const item of index) {
   // (shared.liquid, lp_frame_split): measure inside it.
   const split = await page.$('.lp-fs iframe');
   const frame = split ? await split.contentFrame() : page.mainFrame();
-  results.push({ key: item.key, ...(split ? { iframe: true } : {}), ...(await frame.evaluate(measure)) });
+  return { key: item.key, ...(split ? { iframe: true } : {}), ...(await frame.evaluate(measure)) };
 }
-await browser.close();
+
+// A browser for each: one browser's pages in the background are slowed down.
+await Promise.all(Array.from({ length: +process.env.JOBS || 1 }, async () => {
+  const browser = await puppeteer.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const page = await browser.newPage();
+  while (waiting.length) { const at = waiting.shift(); results[at] = await measureOne(page, index[at]); }
+  await browser.close();
+}));
 
 // What must fit: every plugin's full view, every view on the Frame (each shows the full layout), and the half and quadrant
 // views of these plugins; the rest is only reported.
