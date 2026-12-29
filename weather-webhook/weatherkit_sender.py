@@ -24,7 +24,6 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 API = "https://weatherkit.apple.com/api/v1/weather/en"
-SNAPSHOT = "https://snapshot.apple-mapkit.com"
 RADAR = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows"
 LINES = "https://tigerweb.geo.census.gov/arcgis/services/TIGERweb/tigerWMS_Current/MapServer/WMSServer"
 # NOAA's radar mosaic covers the contiguous United States: the places in these time zones.
@@ -148,12 +147,14 @@ def place_data(place, answer, settings, now):
 
 
 def alerts_of(answer, now):
-    """The two most severe alerts that have not ended, each name once."""
+    """The two most severe alerts that have not ended, each name once, with the agency that issued it."""
     alerts = [alert for alert in (answer.get("weatherAlerts") or {}).get("alerts", [])
               if "expireTime" not in alert or parsed(alert["expireTime"]) > now]
     alerts.sort(key=lambda alert: SEVERITY.get(alert.get("severity", "").lower(), 4))
-    names = dict.fromkeys(alert.get("description", "Weather alert")[:80] for alert in alerts)
-    return [{"text": name} for name in names][:2]
+    found = {}
+    for alert in alerts:
+        found.setdefault(alert.get("description", "Weather alert")[:80], alert.get("source"))
+    return [{"text": name, **({"by": agency} if agency else {})} for name, agency in found.items()][:2]
 
 
 def map_address(base, layers, box, **more):
@@ -163,8 +164,8 @@ def map_address(base, layers, box, **more):
 
 
 def radar(place, settings, now):
-    """The addresses of the radar around a place, of the same area's county and state lines and, with a Maps key, of an Apple
-    Maps picture under them. The radar's changes every 5 minutes, as the radar does, so a kept one is not shown again."""
+    """The addresses of the radar around a place and of the same area's county and state lines. The radar's changes every 5
+    minutes, as the radar does, so a kept one is not shown again."""
     if not RADAR_ZONES.fullmatch(place["timezone"]):
         return {}
     latitude = math.radians(place["latitude"])
@@ -172,17 +173,9 @@ def radar(place, settings, now):
     width = RADAR_KM * 1000 / math.cos(latitude)
     height = width * 352 / 640
     box = ",".join(f"{value:.0f}" for value in (x - width, y - height, x + width, y + height))
-    found = {"radar": map_address(RADAR, "conus_bref_qcd", box, updated=int(now.timestamp()) // 300 * 300),
-             "lines": map_address(LINES, "11,13", box),
-             "time": clock(now.astimezone(ZoneInfo(place["timezone"])))}
-    if settings.get("maps_key_id"):
-        north, south = (2 * math.atan(math.exp(side / EARTH)) - math.pi / 2 for side in (y + height, y - height))
-        query = urllib.parse.urlencode({
-            "center": f"{place['latitude']:.4f},{place['longitude']:.4f}", "size": "640x352", "scale": 3, "t": "mutedStandard",
-            "spn": f"{math.degrees(north - south):.4f},{math.degrees(2 * width / EARTH):.4f}", "poi": 0, "lang": "en-US"})
-        path = f"/api/v1/snapshot?{query}&teamId={settings['team_id']}&keyId={settings['maps_key_id']}"
-        found["map"] = f"{SNAPSHOT}{path}&signature={es256(settings.get('maps_key_file') or settings['key_file'], path)}"
-    return found
+    return {"radar": map_address(RADAR, "conus_bref_qcd", box, updated=int(now.timestamp()) // 300 * 300),
+            "lines": map_address(LINES, "11,13", box),
+            "time": clock(now.astimezone(ZoneInfo(place["timezone"])))}
 
 
 def payload(settings, answers, now):

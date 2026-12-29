@@ -84,7 +84,7 @@ class WeatherKitTest(unittest.TestCase):
         self.assertEqual(json.loads((WEBHOOK / "tests" / "samples" / "default" / "data.json").read_text(encoding="utf-8")), made)
         kansas, paris = made["places"]
         self.assertEqual((81, 84, "3p", "Today", 83), (kansas["temp"], kansas["feels"], kansas["hours"][0]["h"], kansas["days"][0]["d"], kansas["hi"]))
-        self.assertEqual(["Severe Thunderstorm Watch"], [alert["text"] for alert in kansas["alerts"]])  # the other has ended
+        self.assertEqual([{"text": "Severe Thunderstorm Watch", "by": "National Weather Service"}], kansas["alerts"])  # the other has ended
         self.assertEqual(("10p", "partly-night", {}), (paris["hours"][0]["h"], paris["hours"][-1]["i"], paris["map"]))
 
     def test_metric_units_and_a_place_without_an_answer(self):
@@ -94,12 +94,13 @@ class WeatherKitTest(unittest.TestCase):
 
     def test_the_two_most_severe_alerts_each_once(self):
         def alert(name, severity, ends="2026-05-15T01:20:00Z"):
-            return {"description": name, "severity": severity, "expireTime": ends}
+            return {"description": name, "severity": severity, "source": f"{name} agency", "expireTime": ends}
 
         found = weatherkit_sender.alerts_of({"weatherAlerts": {"alerts": [
             alert("Wind Advisory", "minor"), alert("Tornado Warning", "Extreme"), alert("Tornado Warning", "Extreme"),
             alert("Flood Watch", "Severe"), alert("Ended", "Extreme", "2026-05-14T19:20:00Z"), {}]}}, NOW)
-        self.assertEqual([{"text": "Tornado Warning"}, {"text": "Flood Watch"}], found)
+        self.assertEqual([{"text": "Tornado Warning", "by": "Tornado Warning agency"}, {"text": "Flood Watch", "by": "Flood Watch agency"}], found)
+        self.assertEqual([{"text": "Weather alert"}], weatherkit_sender.alerts_of({"weatherAlerts": {"alerts": [{}]}}, NOW))
         self.assertEqual([], weatherkit_sender.alerts_of({}, NOW))
 
     @unittest.skipUnless(NODE, "Node.js is needed to run the Weather's transform")
@@ -110,7 +111,7 @@ class WeatherKitTest(unittest.TestCase):
         ours, theirs = meteo["places"][0], kit["places"][0]
         self.assertEqual(set(ours), set(theirs))
         for part in ("hours", "days", "alerts"):
-            self.assertEqual(set(ours[part][0]), set(theirs[part][0]), part)
+            self.assertEqual(set(ours[part][0]), set(theirs[part][0]) - {"by"}, part)  # only WeatherKit's alerts name their agency
         buffalo = {"name": "Buffalo", "latitude": 42.8864, "longitude": -78.8784, "timezone": "America/New_York"}
         self.assertEqual(ours["map"], weatherkit_sender.radar(buffalo, SETTINGS, datetime.fromisoformat(settings["now"])))
 
@@ -120,21 +121,20 @@ class WeatherKitTest(unittest.TestCase):
             key, public, signature = (Path(folder) / name for name in ("key.p8", "public.pem", "signature"))
             subprocess.run([OPENSSL, "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", key], check=True, capture_output=True)
             subprocess.run([OPENSSL, "pkey", "-in", key, "-pubout", "-out", public], check=True, capture_output=True)
-            settings = {**SETTINGS, "key_file": str(key), "maps_key_id": "MAPS"}
+            settings = {**SETTINGS, "key_file": str(key)}
             text, _, signed = weatherkit_sender.token(settings, NOW).rpartition(".")
             decode = lambda part: base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
             header, claims = (json.loads(decode(part)) for part in text.split("."))
             self.assertEqual(("ES256", "FGHIJ67890", "ABCDE12345.com.example.weather"), (header["alg"], header["kid"], header["id"]))
             self.assertEqual(("ABCDE12345", "com.example.weather", 600), (claims["iss"], claims["sub"], claims["exp"] - claims["iat"]))
-            path, _, map_signed = weatherkit_sender.radar(SETTINGS["places"][0], settings, NOW)["map"].partition("&signature=")
-            for message, raw in ((text, decode(signed)), (path.removeprefix("https://snapshot.apple-mapkit.com"), decode(map_signed))):
-                self.assertEqual(64, len(raw))
-                numbers = [number.to_bytes(33, "big").lstrip(b"\0") for number in (int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"))]
-                numbers = [b"\0" + number if number[0] > 127 else number for number in numbers]
-                body = b"".join(b"\x02" + bytes([len(number)]) + number for number in numbers)
-                signature.write_bytes(b"\x30" + bytes([len(body)]) + body)
-                result = subprocess.run([OPENSSL, "dgst", "-sha256", "-verify", public, "-signature", signature], input=message.encode(), capture_output=True)
-                self.assertEqual(0, result.returncode, result.stdout)
+            raw = decode(signed)
+            self.assertEqual(64, len(raw))
+            numbers = [number.to_bytes(33, "big").lstrip(b"\0") for number in (int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"))]
+            numbers = [b"\0" + number if number[0] > 127 else number for number in numbers]
+            body = b"".join(b"\x02" + bytes([len(number)]) + number for number in numbers)
+            signature.write_bytes(b"\x30" + bytes([len(body)]) + body)
+            result = subprocess.run([OPENSSL, "dgst", "-sha256", "-verify", public, "-signature", signature], input=text.encode(), capture_output=True)
+            self.assertEqual(0, result.returncode, result.stdout)
 
     def test_an_error_never_names_the_webhook(self):
         error = weatherkit_sender.urllib.error.HTTPError("http://larapaper.example/secret", 404, "secret", {}, None)

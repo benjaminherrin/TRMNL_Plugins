@@ -56,6 +56,7 @@ must be on (`TRANSFORM_PROVIDER=local`).
 - `<plugin>/src/`: the recipe (`settings.yml`, the full, half and quadrant layouts, `shared.liquid`, and `transform.js`
   for Calendar, CrowdStrike and Weather).
 - `weather-webhook/`: Weather with WeatherKit: its `settings.yml`, links to Weather's layouts, and `weatherkit_sender.py`.
+- `<plugin>/licenses_and_credits.md`: where the plugin's data and pictures come from, and their terms.
 - `<plugin>/tests/`: made-up data for the checks and previews.
 - `logos/`: each plugin's logo for recipe catalogs, 512 × 512 (both Weather plugins share one: a storm on NOAA's radar, from the
   Iowa Environmental Mesonet's archive, with the Census Bureau's state lines).

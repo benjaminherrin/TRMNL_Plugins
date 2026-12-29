@@ -79,6 +79,8 @@
 </div>
 {% endcase %}
 {% endif %}
-{% render 'title_bar', car_name: car_name, status_line: status_line %}
+{%- comment -%} A narrow bar: without "updated", so that the car's name fits. {%- endcomment -%}
+{%- assign status_short = status_line | remove: "updated " -%}
+{% render 'title_bar', car_name: car_name, status_line: status_short %}
 {{ whole_pixels }}
 {% endif %}

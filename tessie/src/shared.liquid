@@ -209,7 +209,7 @@ Times are shown as ages (trmnl.system.timestamp_utc minus the data's own time), 
 {% template title_bar %}
 <div class="title_bar">
   <span class="title">{{ car_name }}</span>
-  {% if status_line != "" %}<span class="instance">{{ status_line }}</span>{% endif %}
+  <span class="instance">Tessie.com{% if status_line != "" %} · {{ status_line }}{% endif %}</span>
 </div>
 {% endtemplate %}
 
@@ -350,7 +350,13 @@ stack in one or two columns. The Frame's full view is its own design (full.liqui
   /* Dashboard: the battery card down the left third, the readings in two columns of cards, software across. */
   .tc-dash { grid-template-columns: 2fr 2fr 2fr; grid-template-rows: repeat(3, minmax(min-content, 1fr)) auto; }
   .tc-dash .tc-battery { grid-row: span 4; justify-content: space-evenly; }
-  .tc-dash .tc-wide { grid-column: span 2; flex-direction: row; align-items: baseline; justify-content: flex-start; gap: 14px; white-space: nowrap; }
+  /* Software in one line, its note at the right column's edge: after the version it could start between two pixels, which the OG's
+     small font does not survive. Stacked in portrait, like the other cards. */
+  .tc-dash .tc-wide { grid-column: span 2; display: grid; grid-template-columns: max-content 1fr minmax(max-content, calc(50% - 8px));
+    align-items: baseline; gap: 10px; white-space: nowrap; }
+  .screen--lg .tc-dash .tc-wide { grid-template-columns: max-content 1fr minmax(max-content, calc(50% - 16px)); gap: 14px; }
+  .screen--portrait .tc-dash .tc-wide { display: flex; align-items: stretch; gap: 2px; }
+  .screen--lg.screen--portrait .tc-dash .tc-wide { gap: 6px; }
   .screen--portrait .tc-dash { grid-template-columns: 1fr 1fr; grid-template-rows: auto repeat(3, minmax(min-content, 1fr)) auto; }
   .screen--portrait .tc-dash .tc-battery { grid-row: auto; grid-column: span 2; }
   /* Battery focus: the charge across the top, three readings under it. */
