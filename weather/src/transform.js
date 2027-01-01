@@ -28,9 +28,10 @@ const whole = (value) => (value == null ? null : Math.round(value));
 
 // "2026-12-27T15:00", the place's own time, as 3p or 3:00 pm.
 const hourLabel = (time) => `${+time.slice(11, 13) % 12 || 12}${time.slice(11, 13) < '12' ? 'a' : 'p'}`;
+const short = (time) => (time ? hourLabel(time).replace(/(?=[ap])/, `:${time.slice(14, 16)}`) : null);  // 7:46a
 const clock = (time) => `${+time.slice(11, 13) % 12 || 12}:${time.slice(14, 16)} ${time.slice(11, 13) < '12' ? 'am' : 'pm'}`;
 
-// An hour's rain or melted snow: 0.04" or 1.2 mm, empty when there is none to speak of.
+// An hour's or a day's rain or melted snow: 0.04" or 1.2 mm, empty when there is none to speak of.
 function amount(value, metric) {
   if (!(value >= (metric ? 0.05 : 0.005))) return '';
   return metric ? `${value.toFixed(1)} mm` : `${value.toFixed(2)}"`;
@@ -59,6 +60,16 @@ function heading({ wind_speed_700hPa: speed, wind_direction_700hPa: from }, metr
   return from == null || !(speed * (metric ? 1 : 1.609344) >= 8) ? {} : { toward: Math.round(from + 180) % 360 };
 }
 
+// What only a phone's screen has room for. Open-Meteo gives no trend of the pressure, so its own forecast for 3 hours on says it.
+function details(current, hourly, daily, metric) {
+  const sea = current.pressure_msl, ahead = hourly.pressure_msl[3] - hourly.pressure_msl[0];
+  return { from: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(current.wind_direction_10m / 45) % 8],
+    gust: whole(current.wind_gusts_10m), dew: whole(current.dew_point_2m),
+    pressure: sea == null ? null : metric ? sea.toFixed(0) : (sea / 33.8639).toFixed(2),
+    trend: ahead >= 1 ? 'rising' : ahead <= -1 ? 'falling' : 'steady',
+    uv_max: whole(daily.uv_index_max[0]), sunrise: short(daily.sunrise[0]), sunset: short(daily.sunset[0]) };
+}
+
 // The two most severe alerts, each name once.
 function alertsOf(answer) {
   const rank = ({ severity }) => SEVERITY[String(severity ?? '').toLowerCase()] ?? 4;
@@ -79,13 +90,14 @@ function placeOf(place, forecast, alerts, metric, now) {
   const days = daily.time.map((date, i) => ({
     d: i ? new Date(`${date}T12:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }) : 'Today',
     hi: whole(daily.temperature_2m_max[i]), lo: whole(daily.temperature_2m_min[i]), p: daily.precipitation_probability_max[i] ?? 0,
-    i: condition(daily.weather_code[i])[1] }));
+    i: condition(daily.weather_code[i])[1], a: amount(daily.precipitation_sum[i], metric) }));
   // Open-Meteo's rain is that of the hour before each time, so an hour's own is in the next one (hence 13 hours asked for).
   const hours = hourly.time.slice(0, -1).map((time, i) => ({ h: hourLabel(time),
     f: whole(hourly.apparent_temperature[i]), p: hourly.precipitation_probability[i + 1] ?? 0,
     a: amount(hourly.precipitation[i + 1], metric), i: condition(hourly.weather_code[i + 1], hourly.is_day[i])[1] }));
   return { ...summary(place, forecast, alerts), temp: whole(current.temperature_2m), wind: whole(current.wind_speed_10m),
     humidity: whole(current.relative_humidity_2m), uv: whole(current.uv_index), hi: days[0].hi, lo: days[0].lo, hours, days,
+    more: details(current, hourly, daily, metric),
     map: map.radar ? { ...map, ...heading(current, metric) } : map };
 }
 

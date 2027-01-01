@@ -1,4 +1,141 @@
-{% if trmnl.device.model != 'frame' %}
+{% if trmnl.device.model == 'pixel_6a' and has_data %}
+{%- comment -%}
+An unused phone as a screen: the Google Pixel 6a's 2400 by 1080, in color, for a LaraPaper device model named pixel_6a (16777216
+colors, 24 bit, palette color-24bit, --screen-w 1067px, --screen-h 480px, --pixel-ratio 2.25; the device's scale Regular). White
+on black, as an OLED screen burns in less that way. The place now, the next hours and the week, and the radar from top to bottom;
+without a radar the hours and the week take its room. No title bar: the credits are in the line along the bottom.
+{%- endcomment -%}
+{% template tcolor %}{%- assign t = value -%}{%- if units == "C" -%}{%- assign t = value | times: 1.8 | plus: 32 -%}{%- endif -%}{%- if t < 10 -%}#9b7bff{%- elsif t < 20 -%}#7a86ff{%- elsif t < 32 -%}#4a9bff{%- elsif t < 45 -%}#2fb4ee{%- elsif t < 55 -%}#25bfa8{%- elsif t < 65 -%}#4fbf5a{%- elsif t < 75 -%}#a9c42f{%- elsif t < 85 -%}#f2b02a{%- elsif t < 95 -%}#ff8427{%- else -%}#ff4a3a{%- endif -%}{% endtemplate %}
+<style>
+  .screen:has(.ph) { padding: 0 !important; position: relative; }
+  .view:has(.ph) { position: static !important; width: var(--screen-w) !important; height: var(--screen-h) !important; padding: 0 !important; }
+  .layout.ph { --bg: #000; --fg: #f4f4f6; --dim: #a6a6b0; --line: #3b3b43; --rain: #4aa8ff; --alert: #e5372c;
+    position: absolute; left: 0; top: 0; width: var(--screen-w); height: var(--screen-h); max-width: none; max-height: none; margin: 0 !important; padding: 0;
+    box-sizing: border-box; display: grid; gap: 0; overflow: hidden; align-items: stretch; justify-content: stretch; background: var(--bg); color: var(--fg); text-align: left;
+    font-family: "Inter Variable", Inter, sans-serif; font-size: 15px; line-height: 1.25; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+  .ph b { font-weight: 650; }
+  .ph .dim { color: var(--dim); }
+  .ph .rain { color: var(--rain); }
+  .ph .wx-icon * { stroke: var(--fg); }
+  .ph .wx-icon path, .ph .wx-icon circle { fill: var(--bg); }
+  .ph .wx-icon .wx-sun { fill: #ffc62b; stroke: #ffc62b; }
+  .ph .wx-icon .wx-sun + path { stroke: #ffc62b; fill: none; }
+  .ph .wx-icon .wx-rain { stroke: var(--rain); fill: none; }
+  .ph .wx-icon .wx-bolt { fill: #ffc62b; stroke: #ffc62b; }
+  .pw { grid-template-columns: 304px minmax(0, 1fr) 322px; grid-template-rows: 254px minmax(0, 1fr) 25px; }
+  .pw-now { grid-row: 1 / span 2; padding: 14px 18px 10px 20px; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .pw-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; white-space: nowrap; }
+  .pw-name, .ph-foot { font-variant-numeric: normal; }
+  .pw-name { font-size: 23px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
+  .pw-temp { display: flex; align-items: center; gap: 12px; margin: 2px 0 0 -4px; }
+  .pw-temp .wx-icon { width: 92px; height: 92px; flex: none; }
+  .pw-big { font-size: 104px; line-height: 1; font-weight: 500; letter-spacing: -4px; }
+  .pw-big--long { font-size: 80px; letter-spacing: -3px; padding: 12px 0; }
+  .pw-cond { font-size: 26px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pw-alert { align-self: flex-start; max-width: 100%; box-sizing: border-box; margin-top: 7px; padding: 3px 11px 4px; border-radius: 999px; background: var(--alert); color: #fff; font-weight: 650;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pw-by { margin-top: 3px; font-size: 13px; }
+  .pw-stats { margin-top: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 14px; white-space: nowrap; }
+  .pw-stats--more { grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 6px 10px; }
+  .pw-stats > div { display: flex; flex-direction: column; }
+  .pw-stats span { font-size: 13px; color: var(--dim); }
+  .pw-stats b { font-size: 21px; }
+  .pw-stats--more b { font-size: 16px; }
+  .pw-stats--tight b { font-size: 14px; }
+  .pw-hours { padding: 12px 16px 0; border-left: 1.5px solid var(--line); min-width: 0; }
+  .pw-title { font-size: 17px; }
+  .pw-key { font-size: 13px; }
+  .pw-hours svg.pw-chart { display: block; width: 100%; height: 212px; overflow: visible; margin-top: 4px; }
+  .pw-chart text { font-family: inherit; fill: var(--fg); text-anchor: middle; }
+  .pw-radar { grid-row: 1 / span 2; grid-column: 3; position: relative; overflow: hidden; border-left: 1.5px solid var(--line); }
+  .pw-radar img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+  .pw-lines { filter: brightness(0) invert(0.62); }
+  .pw-pin { position: absolute; left: 50%; top: 50%; width: 17px; height: 17px; margin: -8.5px 0 0 -8.5px; box-sizing: border-box; border: 4px solid var(--fg); border-radius: 50%; background: var(--bg); }
+  .pw-cap { position: absolute; left: 0; bottom: 0; padding: 4px 12px 5px 10px; background: var(--bg); border-top-right-radius: 10px; font-size: 14px; white-space: nowrap; }
+  .pw-cap svg path { stroke: var(--fg); }
+  .pw-week { grid-column: 2; border-top: 1.5px solid var(--line); border-left: 1.5px solid var(--line); padding: 10px 8px 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); min-width: 0; }
+  .pw--plain { grid-template-columns: 304px minmax(0, 1fr); }
+  .pw-day { display: flex; flex-direction: column; align-items: center; gap: 3px; white-space: nowrap; }
+  .pw-day .wx-icon { width: 34px; height: 34px; }
+  .pw-range { display: flex; gap: 7px; height: 56px; }
+  .pw-track { position: relative; width: 8px; border-radius: 4px; background: var(--line); }
+  .pw-track i { position: absolute; left: 0; right: 0; border-radius: 4px; min-height: 8px; }
+  .pw-hilo { display: flex; flex-direction: column; justify-content: space-between; font-size: 17px; }
+  .pw-amt { font-size: 12px; }
+  .ph-foot { grid-column: 1 / -1; border-top: 1.5px solid var(--line); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12.5px; color: var(--dim); white-space: nowrap; }
+  .ph-foot img { height: 13px; width: auto; vertical-align: -2px; }
+</style>
+{%- assign hours = main.hours -%}{%- assign count = hours.size | default: 0 -%}
+{%- assign low = 999 -%}{%- assign high = -999 -%}
+{%- for hour in hours -%}{%- if hour.f < low -%}{%- assign low = hour.f -%}{%- endif -%}{%- if hour.f > high -%}{%- assign high = hour.f -%}{%- endif -%}{%- endfor -%}
+{%- assign spread = high | minus: low -%}{%- if spread < 6 -%}{%- assign spread = 6 -%}{%- endif -%}
+{%- assign wlow = 999 -%}{%- assign whigh = -999 -%}
+{%- for day in main.days -%}{%- if day.lo < wlow -%}{%- assign wlow = day.lo -%}{%- endif -%}{%- if day.hi > whigh -%}{%- assign whigh = day.hi -%}{%- endif -%}{%- endfor -%}
+{%- assign wspread = whigh | minus: wlow -%}{%- if wspread < 1 -%}{%- assign wspread = 1 -%}{%- endif -%}
+{%- assign more = main.more -%}{%- assign today = main.days | first -%}
+<div class="layout ph pw{% unless main.map.radar %} pw--plain{% endunless %}">
+  <div class="pw-now">
+    <div class="pw-head"><span class="pw-name">{{ main.name | escape }}</span></div>
+    <div class="pw-temp">{% render "icon", name: main.icon %}{%- capture big -%}{% render "degrees", value: main.feels, to: to %}{%- endcapture -%}{%- assign big = big | strip -%}<span class="pw-big{% if big.size > 3 %} pw-big--long{% endif %}">{{ big }}</span></div>
+    <span class="dim">Feels like · {% render "degrees", value: main.temp, to: to %} actual</span>
+    <span class="pw-cond">{{ main.cond }}</span>
+    <span class="pw-cond">H {% render "degrees", value: main.hi, to: to %} · L {% render "degrees", value: main.lo, to: to %}</span>
+    {%- assign second = main.alerts[1] -%}{%- for alert in main.alerts limit: 2 -%}<span class="pw-alert">{{ alert.text | escape }}</span>{% if alert.by %}{% if forloop.last or alert.by != second.by %}<span class="pw-by dim">{{ alert.by | escape }}</span>{% endif %}{% endif %}{%- endfor -%}
+    {%- if more -%}
+    {%- comment -%} Longer units and a storm's gusts need smaller type; the chance of rain is then only in the week. {%- endcomment -%}
+    {%- assign tight = false -%}{%- if speed == "km/h" or more.gust >= 100 -%}{%- assign tight = true -%}{%- endif -%}
+    {%- capture rain -%}{% if today.p > 0 %}{% unless tight and today.a != "" %}{{ today.p }}%{% endunless %}{% if today.a != "" %}{% unless tight %} · {% endunless %}{{ today.a }}{% endif %}{% else %}Dry{% endif %}{%- endcapture -%}
+    <div class="pw-stats pw-stats--more{% if tight %} pw-stats--tight{% endif %}">
+      <div><span>Wind</span><b>{{ main.wind }} {{ speed }} {{ more.from }}</b></div><div><span>Gusts</span><b>{% if more.gust != nil %}{{ more.gust }} {{ speed }}{% else %}—{% endif %}</b></div><div><span>UV now / max</span><b>{{ main.uv }} / {{ more.uv_max }}</b></div>
+      <div><span>Humidity</span><b>{{ main.humidity }}%</b></div><div><span>Dew point</span><b>{% render "degrees", value: more.dew, to: to %}</b></div><div><span>Pressure</span><b>{{ more.pressure }}{% case more.trend %}{% when "rising" %} ↑{% when "falling" %} ↓{% endcase %}</b></div>
+      <div><span>Sunrise</span><b>{{ more.sunrise | default: "—" }}</b></div><div><span>Sunset</span><b>{{ more.sunset | default: "—" }}</b></div><div><span>Rain today</span><b class="rain">{{ rain }}</b></div>
+    </div>
+    {%- else -%}
+    <div class="pw-stats">
+      <div><span>Wind</span><b>{{ main.wind }} {{ speed }}</b></div><div><span>Humidity</span><b>{{ main.humidity }}%</b></div>
+      <div><span>UV</span><b>{{ main.uv }}</b></div><div><span>Rain today</span><b class="rain">{{ today.p }}%</b></div>
+    </div>
+    {%- endif -%}
+  </div>
+  <div class="pw-hours">
+    {%- if count > 1 -%}
+    <div class="pw-head"><b class="pw-title">Next {{ count }} hours</b><span class="dim pw-key">Feels like · <span class="rain">chance and {% if speed == "km/h" %}mm{% else %}amount{% endif %} of rain</span></span></div>
+    {%- assign wide = 408 -%}{%- unless main.map.radar -%}{%- assign wide = 730 -%}{%- endunless -%}{%- assign end = wide | minus: 18 -%}
+    {%- assign gaps = count | minus: 1 -%}{%- assign step = end | minus: 18.0 | divided_by: gaps -%}{%- assign points = "" -%}{%- assign area = "18,128 " -%}
+    <svg class="pw-chart" viewBox="0 0 {{ wide }} 212" preserveAspectRatio="none" role="img" aria-label="The next hours">
+      <defs><linearGradient id="pwline" gradientUnits="userSpaceOnUse" x1="18" x2="{{ end }}" y1="0" y2="0">{% for hour in hours %}<stop offset="{{ forloop.index0 | times: 100.0 | divided_by: gaps }}%" stop-color="{% render "tcolor", value: hour.f, units: units %}"/>{% endfor %}</linearGradient>
+      <linearGradient id="pwfade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="pwmask"><rect x="0" y="36" width="{{ wide }}" height="94" fill="url(#pwfade)"/></mask></defs>
+      {%- for hour in hours -%}{%- assign x = forloop.index0 | times: step | plus: 18 -%}{%- assign y = high | minus: hour.f | times: 54.0 | divided_by: spread | plus: 58 -%}
+        {%- assign points = points | append: x | append: "," | append: y | append: " " -%}{%- assign area = area | append: x | append: "," | append: y | append: " " -%}{%- endfor -%}
+      <polygon points="{{ area }}{{ end }},128" fill="url(#pwline)" opacity="0.38" mask="url(#pwmask)"/>
+      <polyline points="{{ points }}" fill="none" stroke="url(#pwline)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+      <line x1="0" x2="{{ wide }}" y1="180" y2="180" stroke="var(--line)" stroke-width="1.5"/>
+      {%- for hour in hours -%}{%- assign x = forloop.index0 | times: step | plus: 18 -%}{%- assign y = high | minus: hour.f | times: 54.0 | divided_by: spread | plus: 58 -%}{%- assign bar = hour.p | times: 0.44 -%}{%- assign odd = forloop.index0 | modulo: 2 -%}
+        <svg x="{{ x | minus: 13 }}" y="2" width="26" height="26">{% render "icon", name: hour.i %}</svg>
+        {%- if odd == 0 -%}<circle cx="{{ x }}" cy="{{ y }}" r="5" fill="var(--bg)" stroke="{% render "tcolor", value: hour.f, units: units %}" stroke-width="3"/><text x="{{ x }}" y="{{ y | minus: 12 }}" font-size="16" font-weight="650">{% render "degrees", value: hour.f, to: to %}</text>{%- endif -%}
+        {%- if hour.p > 0 -%}<rect x="{{ x | minus: 11 }}" y="{{ 180 | minus: bar }}" width="22" height="{{ bar }}" rx="3" fill="var(--rain)"/>{%- endif -%}
+        {%- if hour.a != "" -%}<text x="{{ x }}" y="194" font-size="12" style="fill: var(--rain)">{{ hour.a | remove: " mm" }}</text>{%- endif -%}
+        <text x="{{ x }}" y="210" font-size="14" style="fill: var(--dim)">{{ hour.h }}</text>
+      {%- endfor -%}
+    </svg>
+    {%- endif -%}
+  </div>
+  {%- if main.map.radar -%}
+  <div class="pw-radar">{%- assign lines = main.map.lines_large | default: main.map.lines -%}{% if lines %}<img class="pw-lines" src="{{ lines }}" alt="">{% endif %}<img src="{{ main.map.radar }}" alt="Radar"><span class="pw-pin"></span>
+    <span class="pw-cap">{{ main.map.time }}{% render "radar_arrow", toward: main.map.toward, size: 17, stroke: 3 %}</span>
+  </div>
+  {%- endif -%}
+  <div class="pw-week">
+    {%- for day in main.days -%}{%- assign top = whigh | minus: day.hi | times: 100 | divided_by: wspread -%}{%- assign bottom = day.lo | minus: wlow | times: 100 | divided_by: wspread -%}
+    <div class="pw-day"><b>{{ day.d }}</b>{% render "icon", name: day.i %}
+      <div class="pw-range"><span class="pw-track"><i style="top: {{ top }}%; bottom: {{ bottom }}%; background: linear-gradient(to top, {% render "tcolor", value: day.lo, units: units %}, {% render "tcolor", value: day.hi, units: units %})"></i></span>
+      <span class="pw-hilo"><b>{% render "degrees", value: day.hi, to: to %}</b><span class="dim">{% render "degrees", value: day.lo, to: to %}</span></span></div>
+      <span class="{% if day.p > 0 %}rain{% else %}dim{% endif %}">{% if day.p > 0 %}{{ day.p }}%{% else %}Dry{% endif %}</span>{% if day.a and day.a != "" %}<span class="pw-amt rain">{{ day.a }}</span>{% endif %}</div>
+    {%- endfor -%}
+  </div>
+  <div class="ph-foot"><span>Weather · updated {{ updated }}</span><span>{% if source == "Apple Weather" %}<img src="https://weatherkit.apple.com/assets/branding/en/Apple_Weather_wht_en_3X_090122.png" alt="Apple Weather" onerror="this.replaceWith(this.alt)">{% else %}{{ source }}{% endif %}{% if main.map.radar %} · Radar: NOAA, US Census{% if main.map.toward_by %} · {{ main.map.toward_by | escape }}{% endif %}{% endif %}</span></div>
+</div>
+{% elsif trmnl.device.model != 'frame' %}
 <style>.layout:has(+ .title_bar) { margin-bottom: 0 !important; }</style>  {%- comment -%} The layout leaves its own margin above the title bar. {%- endcomment -%}
 {{ lp_full }}{{ lp_full_title }}
 {%- comment -%} The Frame without a radar (a place outside the contiguous United States) shows the X's layout, as its split views do. {%- endcomment -%}

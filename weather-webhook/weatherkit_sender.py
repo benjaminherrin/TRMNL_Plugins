@@ -128,8 +128,24 @@ def percent(fraction):
     return round((fraction or 0) * 100)
 
 
+def short(text, zone):
+    """A time as 7:46a; None where the sun does not rise or set that day."""
+    moment = text and parsed(text).astimezone(zone)
+    return f"{moment.hour % 12 or 12}:{moment:%M}{'a' if moment.hour < 12 else 'p'}" if moment else None
+
+
+def more(current, today, metric, zone):
+    """What only a phone's screen has room for. The wind's direction and gusts are not in every answer."""
+    source, gust, pressure = current.get("windDirection"), current.get("windGust"), current["pressure"]
+    return {"from": "" if source is None else ("N", "NE", "E", "SE", "S", "SW", "W", "NW")[round(source / 45) % 8],
+            "gust": None if gust is None else round(gust / (1 if metric else 1.609344)),
+            "dew": degrees(current["temperatureDewPoint"], metric),
+            "pressure": f"{pressure:.0f}" if metric else f"{pressure / 33.8639:.2f}", "trend": current["pressureTrend"],
+            "uv_max": today["maxUvIndex"], "sunrise": short(today.get("sunrise"), zone), "sunset": short(today.get("sunset"), zone)}
+
+
 def amount(millimeters, metric):
-    """An hour's rain or melted snow: 0.04" or 1.2 mm, empty when there is none to speak of."""
+    """An hour's or a day's rain or melted snow: 0.04" or 1.2 mm, empty when there is none to speak of."""
     value = (millimeters or 0) / (1 if metric else 25.4)
     if value < (0.05 if metric else 0.005):
         return ""
@@ -149,20 +165,21 @@ def place_data(place, answer, settings, now):
                       "f": degrees(hour["temperatureApparent"], metric), "p": percent(hour.get("precipitationChance")),
                       "a": amount(hour.get("precipitationAmount"), metric),
                       "i": condition(hour["conditionCode"], hour.get("daylight", True))[1]})
-    days = []
+    days, first = [], None
     for day in answer["forecastDaily"]["days"]:
         date = parsed(day["forecastStart"]).astimezone(zone).date()
         if date >= today:
+            first = first or day
             days.append({"d": "Today" if date == today else f"{date:%a}", "hi": degrees(day["temperatureMax"], metric),
                          "lo": degrees(day["temperatureMin"], metric), "p": percent(day.get("precipitationChance")),
-                         "i": condition(day["conditionCode"])[1]})
+                         "i": condition(day["conditionCode"])[1], "a": amount(day.get("precipitationAmount"), metric)})
     word, icon = condition(current["conditionCode"], current.get("daylight", True))
     around = radar(place, settings, now)
     return {"name": place["name"][:24], "temp": degrees(current["temperature"], metric),
             "feels": degrees(current["temperatureApparent"], metric), "cond": word, "icon": icon,
             "wind": round(current["windSpeed"] / (1 if metric else 1.609344)), "humidity": percent(current["humidity"]),
             "uv": current["uvIndex"], "hi": days[0]["hi"], "lo": days[0]["lo"], "hours": hours[:HOURS], "days": days[:DAYS],
-            "alerts": alerts_of(answer, now), "map": around and {**around, **heading(answer.get("upperWind"))}}
+            "more": more(current, first, metric, zone), "alerts": alerts_of(answer, now), "map": around and {**around, **heading(answer.get("upperWind"))}}
 
 
 def alerts_of(answer, now):

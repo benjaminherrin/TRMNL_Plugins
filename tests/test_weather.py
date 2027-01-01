@@ -47,6 +47,16 @@ class OpenMeteoTest(unittest.TestCase):
         self.assertEqual(("3p", hourly["precipitation_probability"][1], '0.01"'), (hours[0]["h"], hours[0]["p"], hours[0]["a"]))
         self.assertEqual((hourly["precipitation_probability"][12], ""), (hours[11]["p"], hours[11]["a"]))
 
+    def test_the_details_for_a_phones_screen(self):
+        buffalo = transform(*sample("weather"))["places"][0]
+        self.assertEqual({"from": "SW", "gust": 28, "dew": 20, "pressure": "29.72", "trend": "falling", "uv_max": 1, "sunrise": "7:46a",
+                          "sunset": "4:47p"}, buffalo["more"])
+        self.assertEqual(['0.47"', '0.05"', ""], [day["a"] for day in buffalo["days"][:3]])
+        settings, data = sample("weather", "metric")
+        data["current"]["wind_direction_10m"], data["daily"]["sunrise"][0] = 350, None  # north again past 337.5; no sunrise in a polar night
+        paris = transform(settings, data)["places"][0]
+        self.assertEqual(("N", 31, "1012", "rising", None, "6.4 mm"), (*(paris["more"][key] for key in ("from", "gust", "pressure", "trend", "sunrise")), paris["days"][0]["a"]))
+
     def test_the_radars_arrow_points_where_the_upper_wind_blows(self):
         settings, data = sample("weather")
         self.assertEqual(82, transform(settings, data)["places"][0]["map"]["toward"])  # the wind comes from 262 degrees
@@ -94,6 +104,9 @@ class WeatherKitTest(unittest.TestCase):
         self.assertEqual((81.3, 84.4, "3p", "Today", 82.6), (kansas["temp"], kansas["feels"], kansas["hours"][0]["h"], kansas["days"][0]["d"], kansas["hi"]))
         self.assertEqual([{"text": "Severe Thunderstorm Watch", "by": "National Weather Service"}], kansas["alerts"])  # the other has ended
         self.assertEqual(("10p", "partly-night", {}), (paris["hours"][0]["h"], paris["hours"][-1]["i"], paris["map"]))
+        self.assertEqual({"from": "SW", "gust": 28, "dew": 67.3, "pressure": "29.72", "trend": "falling", "uv_max": 8, "sunrise": "6:06a",
+                          "sunset": "8:24p"}, kansas["more"])
+        self.assertEqual(('0.83"', "", None), (kansas["days"][0]["a"], paris["more"]["from"], paris["more"]["gust"]))  # Paris's answer has neither
 
     def test_the_radars_arrow_names_whose_wind_it_is(self):
         self.assertEqual({"toward": 55, "toward_by": "Open-Meteo.com"}, weatherkit_sender.heading({"wind_speed_700hPa": 8, "wind_direction_700hPa": 235}))
@@ -123,6 +136,7 @@ class WeatherKitTest(unittest.TestCase):
         self.assertEqual(set(meteo), set(kit))
         ours, theirs = meteo["places"][0], kit["places"][0]
         self.assertEqual(set(ours), set(theirs))
+        self.assertEqual(set(ours["more"]), set(theirs["more"]))
         for part in ("hours", "days", "alerts"):
             self.assertEqual(set(ours[part][0]), set(theirs[part][0]) - {"by"}, part)  # only WeatherKit's alerts name their agency
         buffalo = {"name": "Buffalo", "latitude": 42.8864, "longitude": -78.8784, "timezone": "America/New_York"}

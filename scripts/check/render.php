@@ -3,7 +3,7 @@
 // settings and data. With PART=1 and up, several at the same time: renders every view on each screen, as HTML and as the image the
 // device would get, each run taking the next view that no other has taken.
 use App\Enums\ScaleLevel;
-use App\Models\{User, Device, DeviceModel, Plugin};
+use App\Models\{User, Device, DeviceModel, DevicePalette, Plugin};
 use App\Services\{PluginImportService, ImageGenerationService};
 use Illuminate\Http\UploadedFile;
 
@@ -14,14 +14,19 @@ $user = User::first() ?? User::create(['name' => 'Check', 'email' => 'check@exam
 // drawn for (they then mark it screen--lg), and v2_default at LaraPaper's default for its width (xxlarge, no screen--lg).
 $screens = ['og_png', 'og_plus', 'v2', 'v2_default', 'frame'];
 $sizes = ['full', 'half_horizontal', 'half_vertical', 'quadrant'];
+// A phone as a screen, which Weather has a design of its own for: the full view alone. LaraPaper has no model for it.
+$phone = new DeviceModel(['name' => 'pixel_6a', 'label' => 'Pixel 6a', 'width' => 2400, 'height' => 1080, 'colors' => 16777216, 'bit_depth' => 24,
+    'scale_factor' => 1, 'rotation' => 0, 'mime_type' => 'image/png', 'offset_x' => 0, 'offset_y' => 0, 'css_name' => null,
+    'css_variables' => ['--screen-w' => '1067px', '--screen-h' => '480px', '--pixel-ratio' => '2.25', '--dither-pixel-ratio' => '2', '--device-ui-scale' => '1.0', '--gap-scale' => '1.0']]);
+$phone->setRelation('palette', DevicePalette::where('name', 'color-24bit')->firstOrFail());
 $index = [];
 
 // Renders one view. $turned: as a portrait screen would show it. LaraPaper renders a plugin in landscape and turns the image, so
 // the portrait page is made here: the framework's screen--portrait class, and width and height swapped.
-$render = function (Plugin $plugin, string $screen, string $size, string $key, bool $turned = false) use ($user, $out, $taken, &$index) {
+$render = function (Plugin $plugin, string $screen, string $size, string $key, bool $turned = false) use ($user, $out, $taken, $phone, &$index) {
     if (!@fopen("$taken/$key", 'x')) return;
     try {
-        $model = DeviceModel::where('name', str_replace('_default', '', $screen))->with('palette')->first();
+        $model = $screen === 'pixel_6a' ? $phone : DeviceModel::where('name', str_replace('_default', '', $screen))->with('palette')->first();
         $palette = $model->palette;
         if ($turned) {
             $wide = $model; $vars = $wide->css_variables ?? [];
@@ -29,7 +34,7 @@ $render = function (Plugin $plugin, string $screen, string $size, string $key, b
             $model->css_variables = ['--screen-w' => $vars['--screen-h'] ?? "{$wide->height}px", '--screen-h' => $vars['--screen-w'] ?? "{$wide->width}px"] + $vars;
         }
         $device = new Device; $device->setRelation('deviceModel', $model); $device->setRelation('user', $user); $device->setRelation('palette', $palette);
-        if ($screen === 'v2') $device->scale_level = ScaleLevel::REGULAR;
+        if (in_array($screen, ['v2', 'pixel_6a'])) $device->scale_level = ScaleLevel::REGULAR;
         $html = $plugin->render($size, true, $device);
         if ($turned) $html = preg_replace('/class="screen /', 'class="screen screen--portrait ', $html, 1);
         file_put_contents("$out/$key.html", $html);
@@ -60,6 +65,7 @@ foreach (glob("$base/bundle/*", GLOB_ONLYDIR) as $dir) {
     foreach ($screens as $screen) {
         foreach ($sizes as $size) $render($plugin, $screen, $size, "{$name}__{$screen}__{$size}");
     }
+    if (str_starts_with($name, 'weather')) $render($plugin, 'pixel_6a', 'full', "{$name}__pixel_6a__full");
     // The full view turned to portrait is only reported, never a failure (measure.mjs).
     foreach (['og_png', 'v2', 'frame'] as $screen) $render($plugin, $screen, 'full', "{$name}__{$screen}_portrait__full_portrait", true);
 }

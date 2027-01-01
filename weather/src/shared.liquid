@@ -3,9 +3,10 @@ Weather: up to 4 places. transform.js makes this data from Open-Meteo and the Na
 weather-webhook/weatherkit_sender.py sends the same from Apple's WeatherKit. Variables: places, units (F or C), speed (the
 wind's unit), updated (the time), source (the title bar's credit), credit (the Frame's longer one), problem (why there are no
 places). Each place: name, temp, feels, cond (a word), icon, wind, humidity, uv, hi, lo, hours (the next 12) [{h, f: feels-like, p:
-chance of rain, a: its amount, 0.04" or 1.2 mm, i: icon}], days (7) [{d, hi, lo, p, i}], alerts (2 at most, the most severe first) [{text,
-by: the agency, WeatherKit only}] (temperatures may have decimals: "degrees" below rounds them, and changes their unit)
-and map (radar, lines: the addresses of the radar and of the same area's county and state lines, in the Frame's size; time; toward:
+chance of rain, a: its amount, 0.04" or 1.2 mm, i: icon}], days (7) [{d, hi, lo, p, i, a}], alerts (2 at most, the most severe first) [{text,
+by: the agency, WeatherKit only}] (temperatures may have decimals: "degrees" below rounds them, and changes their unit), more (only on
+a phone's screen: from: where the wind comes from, gust, dew, pressure in inHg or hPa, trend: rising, falling or steady, uv_max,
+sunrise, sunset; a sender may leave it out) and map (radar, lines: the addresses of the radar and of the same area's county and state lines, in the Frame's size; time; toward:
 which way the rain moves, in degrees from north, left out when there is no telling; toward_by: whose wind says so, WeatherKit only),
 empty where there is no radar. The first place is the one shown, or the one named in the webhook plugin's Place setting; the
 others are listed in the half vertical view, for which transform.js gives them a name, feels, cond, icon and alerts only.
