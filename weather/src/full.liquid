@@ -1,7 +1,8 @@
-{% if trmnl.device.model == 'pixel_6a' and has_data %}
+{%- assign screen_model = trmnl.device.model | downcase -%}
+{% if screen_model == 'pixel_6a' and has_data %}
 {%- comment -%}
-An unused phone as a screen: the Google Pixel 6a's 2400 by 1080, in color, for a LaraPaper device model named pixel_6a (16777216
-colors, 24 bit, palette color-24bit, --screen-w 1067px, --screen-h 480px, --pixel-ratio 2.25; the device's scale Regular). White
+An unused phone as a screen: the Google Pixel 6a's 2400 by 1080, in color, for a LaraPaper device model named pixel_6a, in any
+case (16777216 colors, 24 bit, palette color-24bit, --screen-w 1067px, --screen-h 480px, --pixel-ratio 2.25; the device's scale Regular). White
 on black, as an OLED screen burns in less that way. The place now, the next hours and the week, and the radar from top to bottom;
 without a radar the hours and the week take its room. No title bar: the credits are in the line along the bottom.
 {%- endcomment -%}

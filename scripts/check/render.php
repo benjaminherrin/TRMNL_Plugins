@@ -14,8 +14,8 @@ $user = User::first() ?? User::create(['name' => 'Check', 'email' => 'check@exam
 // drawn for (they then mark it screen--lg), and v2_default at LaraPaper's default for its width (xxlarge, no screen--lg).
 $screens = ['og_png', 'og_plus', 'v2', 'v2_default', 'frame'];
 $sizes = ['full', 'half_horizontal', 'half_vertical', 'quadrant'];
-// A phone as a screen, which Weather has a design of its own for: the full view alone. LaraPaper has no model for it.
-$phone = new DeviceModel(['name' => 'pixel_6a', 'label' => 'Pixel 6a', 'width' => 2400, 'height' => 1080, 'colors' => 16777216, 'bit_depth' => 24,
+// A phone as a screen, which Weather has a design of its own for: the full view alone. LaraPaper has no model for it; its name may have capitals.
+$phone = new DeviceModel(['name' => 'Pixel_6a', 'label' => 'Pixel 6a', 'width' => 2400, 'height' => 1080, 'colors' => 16777216, 'bit_depth' => 24,
     'scale_factor' => 1, 'rotation' => 0, 'mime_type' => 'image/png', 'offset_x' => 0, 'offset_y' => 0, 'css_name' => null,
     'css_variables' => ['--screen-w' => '1067px', '--screen-h' => '480px', '--pixel-ratio' => '2.25', '--dither-pixel-ratio' => '2', '--device-ui-scale' => '1.0', '--gap-scale' => '1.0']]);
 $phone->setRelation('palette', DevicePalette::where('name', 'color-24bit')->firstOrFail());
