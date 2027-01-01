@@ -8,6 +8,7 @@
 # run, and stopped again afterwards when this script started it.
 # Three screens are drawn and measured at a time, for which Podman's machine gets 4 processor cores and 4 GB of memory.
 # CHECK_JOBS changes that: one core and 1 GB for each, and one of both for LaraPaper (CHECK_JOBS=1: 2 cores and 2 GB).
+# On a Mac those are the least: a machine set to more keeps it (podman machine set --cpus 6 --memory 10240 larapaper-check).
 # TESSIE_CAR repeats a car (scripts/random_tesla.py). LARAPAPER_IMAGE checks another LaraPaper version.
 set -euo pipefail
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,6 +22,7 @@ OUT="${1:-$HERE/../dist/check}"
 CHOSEN=("$@")
 
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+machine() { podman machine inspect "$NAME" --format "{{.Resources.$1}}"; }
 step() { printf '%s…\n' "$1" >&2; shift; "$@"; }
 command -v podman >/dev/null || fail 'Podman is not installed.'
 
@@ -38,10 +40,12 @@ if [[ "$(uname)" == Darwin ]]; then
     podman machine inspect "$NAME" >/dev/null 2>&1 \
         || step "Creating Podman's machine" podman machine init --cpus "$CORES" --memory "$MEMORY" --disk-size 20 "$NAME"
     if [[ "$(podman machine inspect "$NAME" --format '{{.State}}')" != running ]]; then
-        podman machine set --cpus "$CORES" --memory "$MEMORY" "$NAME"
+        (( $(machine CPUs) >= CORES )) || podman machine set --cpus "$CORES" "$NAME"
+        (( $(machine Memory) >= MEMORY )) || podman machine set --memory "$MEMORY" "$NAME"
         step "Starting Podman's machine" podman machine start "$NAME" >/dev/null
         started=1
     fi
+    MEMORY="$(machine Memory)"
     export CONTAINER_CONNECTION="$NAME"
 fi
 
