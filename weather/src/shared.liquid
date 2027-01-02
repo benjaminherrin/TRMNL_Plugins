@@ -283,8 +283,8 @@ view fills its height, the next hours' chart taking what is left. The Frame's fu
   .screen--portrait:is(.screen--og_png, .screen--ogv2) .ws-top--radar .ws-main { row-gap: 12px; }
   .screen--portrait:is(.screen--og_png, .screen--ogv2) .ws-top--radar .wr { height: 264px; margin: 0 calc(-1.8 * var(--gap)) -10px; border-width: 2px 0; }
   .screen--lg.screen--portrait .ws-top--radar { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
-  .screen--lg.screen--portrait .ws-top--radar .ws-now { padding: 0 0 16px; }
-  .screen--lg.screen--portrait .ws-top--radar .wr { height: 276px; margin: 0 calc(-2.6 * var(--gap)) -19px; border-width: 3px 0; }
+  .screen--lg.screen--portrait .ws-top--radar .ws-now { padding: 0 0 10px; }
+  .screen--lg.screen--portrait .ws-top--radar .wr { height: 384px; margin: 0 calc(-2.6 * var(--gap)) -19px; border-width: 3px 0; }
   .ws-card { box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding-top: 4px;
     border-top: 2px solid #000; }
   .screen--lg .ws-card { gap: 6px; padding-top: 10px; border-top-width: 3px; }
@@ -356,6 +356,10 @@ view fills its height, the next hours' chart taking what is left. The Frame's fu
   /* The conditions stand in the middle between the place's name and the row of wind, humidity, UV and rain. */
   :is(.screen--og_png, .screen--ogv2):not(.screen--portrait) .ws-top--radar .ws-main { flex: 1 1 auto; display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; align-items: center; }
   :is(.screen--og_png, .screen--ogv2):not(.screen--portrait) .ws-top--radar .ws-stats { grid-column: 1 / -1; }
+  /* The X in portrait: a radar about as tall as its map. */
+  .screen--lg.screen--portrait .ws-grid--radar { height: calc(100% - 24px); }
+  .screen--lg.screen--portrait .ws-grid--radar .ws-chart { margin-top: 26px; }
+  .screen--lg.screen--portrait .ws-grid--radar .ws-day { gap: 1px; }
   /* The X's own full view in landscape (not the Frame's split views, which are wider or taller): a square radar down to the week's
      line, the next hours under Now to its left. */
   @container ws (max-width: 1100px) and (max-height: 760px) {
