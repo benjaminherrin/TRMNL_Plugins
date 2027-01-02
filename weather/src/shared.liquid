@@ -371,6 +371,15 @@ view fills its height, the next hours' chart taking what is left. The Frame's fu
   .ws-track { position: absolute; left: 45%; right: 45%; top: 0; bottom: 0; background: #000; opacity: 0.25; }
   .screen--1bit .ws-track { opacity: 1; background: repeating-linear-gradient(#000 0 1px, transparent 1px 4px); }
   .screen--4bit .ws-bars i, .screen--2bit .ws-bars i { background: #8c8c8c; }
+  /* The OG in landscape: a larger radar. The week's chance of rain stands beside its temperatures, and the hours' chart is lower. */
+  :is(.screen--og_png, .screen--ogv2):not(.screen--portrait) .ws-grid--radar { height: calc(100% - 8px); }
+  :is(.screen--og_png, .screen--ogv2):not(.screen--portrait) .ws-top--radar { grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: minmax(175px, auto); }
+  :is(.screen--og_png, .screen--ogv2):not(.screen--portrait) .ws-grid--radar .ws-chart { margin-top: 13px; }
+  :is(.screen--og_png, .screen--ogv2):not(.screen--portrait) .ws-grid--radar .ws-day { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; gap: 1px 8px; }
+  :is(.screen--og_png, .screen--ogv2):not(.screen--portrait) .ws-grid--radar .ws-dayhead { grid-column: 1 / -1; justify-content: center; }
+  /* The conditions stand in the middle between the place's name and the row of wind, humidity, UV and rain. */
+  :is(.screen--og_png, .screen--ogv2):not(.screen--portrait) .ws-top--radar .ws-main { flex: 1 1 auto; display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; align-items: center; }
+  :is(.screen--og_png, .screen--ogv2):not(.screen--portrait) .ws-top--radar .ws-stats { grid-column: 1 / -1; }
   /* The X has room for the rain amounts beside a radar only when it is taller than at its regular scale. */
   .screen--lg .ws-layout { container-type: size; container-name: ws; }
   @container ws (max-height: 760px) { .screen--lg .ws-grid--radar .ws-amounts { display: none; } }
