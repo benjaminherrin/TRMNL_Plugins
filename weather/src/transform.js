@@ -1,5 +1,5 @@
 // The weather as the layouts show it (listed at the top of shared.liquid), from the answers to the addresses in settings.yml:
-// Open-Meteo's forecast for the first place, its weather now for the others, and the National Weather Service's alerts.
+// Open-Meteo's forecast for the place, and the National Weather Service's alerts.
 // weather-webhook/weatherkit_sender.py sends the same format.
 const RADAR = 'https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows';
 const LINES = 'https://tigerweb.geo.census.gov/arcgis/services/TIGERweb/tigerWMS_Current/MapServer/WMSServer';
@@ -78,14 +78,8 @@ function alertsOf(answer) {
   return [...names].slice(0, 2).map((text) => ({ text }));
 }
 
-// What the list of other places shows of one.
-function summary([name], { current }, alerts) {
-  const [cond, icon] = condition(current.weather_code, current.is_day);
-  return { name: name.slice(0, 24), feels: whole(current.apparent_temperature), cond, icon, alerts: alertsOf(alerts) };
-}
-
-function placeOf(place, forecast, alerts, metric, now) {
-  const { current, hourly, daily } = forecast, [, latitude, longitude] = place;
+function placeOf([name, latitude, longitude], forecast, alerts, metric, now) {
+  const { current, hourly, daily } = forecast, [cond, icon] = condition(current.weather_code, current.is_day);
   const map = radar(latitude, longitude, forecast.timezone, now, forecast.utc_offset_seconds);
   const days = daily.time.map((date, i) => ({
     d: i ? new Date(`${date}T12:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }) : 'Today',
@@ -95,7 +89,8 @@ function placeOf(place, forecast, alerts, metric, now) {
   const hours = hourly.time.slice(0, -1).map((time, i) => ({ h: hourLabel(time),
     f: whole(hourly.apparent_temperature[i]), p: hourly.precipitation_probability[i + 1] ?? 0,
     a: amount(hourly.precipitation[i + 1], metric), i: condition(hourly.weather_code[i + 1], hourly.is_day[i])[1] }));
-  return { ...summary(place, forecast, alerts), temp: whole(current.temperature_2m), wind: whole(current.wind_speed_10m),
+  return { name: name.slice(0, 24), feels: whole(current.apparent_temperature), cond, icon, alerts: alertsOf(alerts),
+    temp: whole(current.temperature_2m), wind: whole(current.wind_speed_10m),
     humidity: whole(current.relative_humidity_2m), uv: whole(current.uv_index), hi: days[0].hi, lo: days[0].lo, hours, days,
     more: details(current, hourly, daily, metric),
     map: map.radar ? { ...map, ...heading(current, metric) } : map };
@@ -104,19 +99,16 @@ function placeOf(place, forecast, alerts, metric, now) {
 function run(input, now = new Date()) {
   const { place_list, units } = input.trmnl.plugin_settings.custom_fields_values;
   const metric = units === 'metric';
-  // The same lines, in the same order, as polling_url in settings.yml; a name may have commas of its own.
-  const places = String(place_list ?? '').split('\n').map((line) => line.split(',')).filter((parts) => parts.length > 2).slice(0, 4)
-    .map((parts) => [parts.slice(0, -2).join(',').trim(), +parts.at(-2), +parts.at(-1)]);
-  // A single address's answer comes without IDX_0, and Open-Meteo's is a list (data) only for more than one place.
-  const [main, ...others] = places, forecast = input.IDX_0 ?? input, elsewhere = input.IDX_1?.data ?? [input.IDX_1];
-  if (!main || !forecast.current) {
-    return { places: [], problem: places.length ? 'Open-Meteo did not answer, or a place in the plugin\'s settings is not written as name, latitude, longitude.'
+  // The same line as polling_url in settings.yml: the first that is a place; a name may have commas of its own.
+  const parts = String(place_list ?? '').split('\n').map((line) => line.split(',')).find((line) => line.length > 2);
+  // A single address's answer comes without IDX_0: a place without alerts.
+  const forecast = input.IDX_0 ?? input;
+  if (!parts || !forecast.current) {
+    return { places: [], problem: parts ? 'Open-Meteo did not answer, or the place in the plugin\'s settings is not written as name, latitude, longitude.'
       : 'Enter a place in the plugin\'s settings, as name, latitude, longitude.' };
   }
-  let next = others.length ? 2 : 1;
-  const alerts = places.map(([, , east]) => (east < -64 || east > 144 ? input[`IDX_${next++}`] : undefined));
-  return { places: [placeOf(main, forecast, alerts[0], metric, now),
-    ...others.flatMap((place, i) => (elsewhere[i]?.current ? [summary(place, elsewhere[i], alerts[i + 1])] : []))],
+  const place = [parts.slice(0, -2).join(',').trim(), +parts.at(-2), +parts.at(-1)];
+  return { places: [placeOf(place, forecast, input.IDX_1, metric, now)],
     units: metric ? 'C' : 'F', speed: metric ? 'km/h' : 'mph', updated: clock(forecast.current.time),
     source: 'Open-Meteo.com', credit: 'Weather data by Open-Meteo.com' };
 }

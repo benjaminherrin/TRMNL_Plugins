@@ -30,16 +30,15 @@ def transform(settings, data):
 
 @unittest.skipUnless(NODE, "Node.js is needed to run the Weather's transform")
 class OpenMeteoTest(unittest.TestCase):
-    def test_places_hours_days_and_alerts(self):
+    def test_hours_days_and_alerts(self):
         found = transform(*sample("weather"))
-        self.assertEqual(["Buffalo", "Chicago", "Seattle"], [place["name"] for place in found["places"]])
+        self.assertEqual(["Buffalo"], [place["name"] for place in found["places"]])
         self.assertEqual(("F", "mph", "3:15 pm", "Open-Meteo.com"), tuple(found[key] for key in ("units", "speed", "updated", "source")))
         buffalo = found["places"][0]
         self.assertEqual((28, 18, "Light snow", "snow", 34, 16), tuple(buffalo[key] for key in ("temp", "feels", "cond", "icon", "hi", "lo")))
         self.assertEqual((12, 7), (len(buffalo["hours"]), len(buffalo["days"])))
         self.assertEqual(["Today", "Mon", "Tue"], [day["d"] for day in buffalo["days"][:3]])
         self.assertEqual(["Lake Effect Snow Warning", "Winter Weather Advisory"], [alert["text"] for alert in buffalo["alerts"]])  # the worst first, each once
-        self.assertEqual({"name", "feels", "cond", "icon", "alerts"}, set(found["places"][1]))  # all that the list of other places shows
 
     def test_an_hours_rain_is_what_falls_after_it(self):  # Open-Meteo's is what fell before it
         settings, data = sample("weather")
@@ -71,17 +70,6 @@ class OpenMeteoTest(unittest.TestCase):
         paris = found["places"][0]
         self.assertEqual(([], {}, "0.8 mm"), (paris["alerts"], paris["map"], paris["hours"][0]["a"]))
 
-    def test_alerts_are_asked_and_read_only_where_the_national_weather_service_has_them(self):
-        settings, data = sample("weather")
-        buffalo, others, *alerts = data.values()
-        rows = settings["place_list"].strip().splitlines()
-        polled = [buffalo, {"data": [others["data"][0], *others["data"]]}, *alerts]  # Paris has no address for alerts, so no answer
-        found = transform({**settings, "place_list": "\n".join([rows[0], "Paris, 48.8566, 2.3522", *rows[1:]])}, {f"IDX_{i}": a for i, a in enumerate(polled)})
-        without = transform(settings, data)["places"]
-        self.assertEqual([place["alerts"] for place in (without[0], {"alerts": []}, *without[1:])], [place["alerts"] for place in found["places"]])
-        # Another place Open-Meteo did not answer for is left out; the first place still shows.
-        self.assertEqual(["Buffalo"], [place["name"] for place in transform(settings, {**data, "IDX_1": {"error": "Failed to fetch data"}})["places"]])
-
     def test_says_why_there_is_no_weather(self):
         settings, data = sample("weather")
         for places, answer, words in ((None, {"error": "Failed to fetch data"}, "Enter a place"), ("Buffalo", data, "Enter a place"),
@@ -90,9 +78,9 @@ class OpenMeteoTest(unittest.TestCase):
             self.assertEqual([], found["places"])
             self.assertIn(words, found["problem"])
 
-    def test_reads_the_places_as_the_polled_addresses_do(self):
+    def test_reads_the_place_as_the_polled_addresses_do(self):
         settings, data = sample("weather", "metric")
-        found = transform({**settings, "place_list": "\r\nnot a place\r\n Paris, France , 48.8566 , 2.3522 \r\n"}, data)
+        found = transform({**settings, "place_list": "\r\nnot a place\r\n Paris, France , 48.8566 , 2.3522 \r\nRome, 41.9, 12.5"}, data)
         self.assertEqual(["Paris, France"], [place["name"] for place in found["places"]])
 
 

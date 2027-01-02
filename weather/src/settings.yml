@@ -6,26 +6,20 @@ no_screen_padding: 'no'
 dark_mode: 'no'
 static_data: ''
 polling_verb: get
-# From the places field, one a line ("Name, latitude, longitude"; at most 4, any other line skipped): Open-Meteo's forecast for the
-# first place (with the wind at 700 hPa, for the radar's arrow), the weather now for the others in one address, then the National Weather Service's alerts for each place west of
-# 64 W or east of 144 E (the United States and its territories). transform.js reads the same lines in the same order.
+# From the place field (its first line that is "Name, latitude, longitude"): Open-Meteo's forecast, with the wind at 700 hPa for the
+# radar's arrow, and the National Weather Service's alerts where the place is west of 64 W or east of 144 E (the United States and
+# its territories). transform.js reads the same line.
 polling_url: |-
   {%- assign rows = place_list | strip | newline_to_br | split: "<br />" -%}
-  {%- assign lats = "" -%}{%- assign lons = "" -%}{%- assign alerts = "" -%}{%- assign found = 0 -%}
+  {%- assign lat = "" -%}{%- assign lon = "" -%}{%- assign east = 0 -%}
   {%- for row in rows -%}
   {%- assign parts = row | split: "," | reverse -%}
-  {%- if parts.size > 2 and found < 4 -%}
-  {%- assign found = found | plus: 1 -%}
+  {%- if parts.size > 2 and lat == "" -%}
   {%- assign lat = parts[1] | strip | url_encode -%}{%- assign lon = parts[0] | strip | url_encode -%}{%- assign east = parts[0] | strip | times: 1 -%}
-  {%- if found == 1 -%}{%- assign first_lat = lat -%}{%- assign first_lon = lon -%}
-  {%- else -%}{%- assign lats = lats | append: "," | append: lat -%}{%- assign lons = lons | append: "," | append: lon -%}{%- endif -%}
-  {%- if east < -64 or east > 144 -%}{%- capture alerts -%}{{ alerts }}
-  https://api.weather.gov/alerts/active?status=actual&point={{ lat }},{{ lon }}{%- endcapture -%}{%- endif -%}
   {%- endif -%}
   {%- endfor -%}
-  https://api.open-meteo.com/v1/forecast?latitude={{ first_lat }}&longitude={{ first_lon }}&timezone=auto&forecast_days=7&forecast_hours=13&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,pressure_msl,uv_index,wind_speed_700hPa,wind_direction_700hPa&hourly=apparent_temperature,precipitation_probability,precipitation,weather_code,is_day,pressure_msl&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,uv_index_max,sunrise,sunset{% unless units == "metric" %}&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch{% endunless %}
-  {% if lats != "" %}https://api.open-meteo.com/v1/forecast?latitude={{ lats | remove_first: "," }}&longitude={{ lons | remove_first: "," }}&current=apparent_temperature,is_day,weather_code{% unless units == "metric" %}&temperature_unit=fahrenheit{% endunless %}{% endif %}
-  {{ alerts }}
+  https://api.open-meteo.com/v1/forecast?latitude={{ lat }}&longitude={{ lon }}&timezone=auto&forecast_days=7&forecast_hours=13&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,pressure_msl,uv_index,wind_speed_700hPa,wind_direction_700hPa&hourly=apparent_temperature,precipitation_probability,precipitation,weather_code,is_day,pressure_msl&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,uv_index_max,sunrise,sunset{% unless units == "metric" %}&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch{% endunless %}
+  {% if east < -64 or east > 144 %}https://api.weather.gov/alerts/active?status=actual&point={{ lat }},{{ lon }}{% endif %}
 polling_headers: ''
 polling_body: ''
 framework_version: 3.4.7
@@ -45,9 +39,8 @@ custom_fields:
     radar. LaraPaper's transforms must be on (TRANSFORM_PROVIDER).
 - keyname: place_list
   field_type: text
-  name: Places
-  description: One place per line, as name, latitude, longitude (west and south are negative). The first is the one shown;
-    up to 3 more are listed in the half vertical view.
+  name: Place
+  description: Name, latitude, longitude (west and south are negative).
   placeholder: Denver, 39.7392, -104.9903
 - keyname: units
   field_type: select

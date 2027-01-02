@@ -3,10 +3,9 @@
   {{ no_data }}
 {% else %}
 {%- comment -%}
-Half vertical (a mashup's left or right half): Now, then the next hours (every other hour), the other places (each a
-line: name, icon, condition or alert, feels-like), then the week. On the X the radar, where there is one, fills the room between
-Now and the next hours, and the week then has four days, or none when there are other places; without a radar it has all seven. On the
-OG with a radar the week has two days, or none when there are other places; without a radar four, or two.
+Half vertical (a mashup's left or right half): Now, then the next hours (every other hour), then the week. On the X the radar,
+where there is one, fills the room between Now and the next hours, and the week then has four days; without a radar it has all
+seven. On the OG with a radar the week has two days; without a radar four, or three with an alert.
 {%- endcomment -%}
 {% render 'sv_style' %}
 <style>
@@ -15,14 +14,11 @@ OG with a radar the week has two days, or none when there are other places; with
   .wv .sv-day:nth-child(n+5) { display: none; }
   .screen--lg .wv .sv-day:nth-child(n+5) { display: grid; }
   .screen--lg .wv--radar .sv-day:nth-child(n+5) { display: none; }
-  /* With other places listed: on the OG the week keeps two days; on the X with a radar it goes, and without one keeps all seven. */
-  .wv--others .sv-days:not(.sv-others) .sv-day:nth-child(n+3) { display: none; }
-  .screen--lg .wv--others .sv-days:not(.sv-others) .sv-day:nth-child(n+3) { display: grid; }
-  .screen--lg .wv--others.wv--radar .sv-days:not(.sv-others) { display: none; }
   /* On the OG without a radar an alert on Now takes a day from the week. */
-  .wv:has(.sv-now--alert) .sv-days:not(.sv-others) .sv-day:nth-child(n+4) { display: none; }
-  .wv--others:has(.sv-now--alert) .sv-days:not(.sv-others) .sv-day:nth-child(n+2) { display: none; }
-  .screen--lg .wv:has(.sv-now--alert) .sv-days:not(.sv-others) .sv-day:nth-child(-n+4) { display: grid; }
+  .wv:has(.sv-now--alert) .sv-days .sv-day:nth-child(n+4) { display: none; }
+  .screen--lg .wv:has(.sv-now--alert) .sv-days .sv-day:nth-child(-n+4) { display: grid; }
+  /* With a radar the parts reach down to the title bar, so the radar has the room. */
+  .screen--lg .wv--radar { height: calc(100% - 8px); }
   /* The radar goes from edge to edge, its lines those between Now and the next hours. */
   .screen--lg .wv .wv-radar { flex: 1 1 auto; margin: 0 calc(-1 * var(--gap)) -19px; border-width: 3px 0; }
   .wv-top { display: contents; }
@@ -31,20 +27,19 @@ OG with a radar the week has two days, or none when there are other places; with
   :is(.screen--og_png, .screen--ogv2) .wv--radar .wv-top { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
   :is(.screen--og_png, .screen--ogv2) .wv--radar .sv-now { padding-bottom: 8px; }
   :is(.screen--og_png, .screen--ogv2) .wv--radar .wr { flex: 1 1 0; margin: 0 calc(-1 * var(--gap)) -10px; border-width: 2px 0; }
-  :is(.screen--og_png, .screen--ogv2) .wv--radar .sv-days:not(.sv-others) .sv-day:nth-child(n+3), :is(.screen--og_png, .screen--ogv2) .wv--radar.wv--others .sv-days:not(.sv-others) { display: none; }
+  :is(.screen--og_png, .screen--ogv2) .wv--radar .sv-days .sv-day:nth-child(n+3) { display: none; }
   /* The condition is beside the temperature, or under it when it is too long. */
   .wv .sv-main { flex-wrap: wrap; row-gap: 2px; }
   :is(.screen--og_png, .screen--ogv2) .wv .sv-main { column-gap: 6px; }
   .wv .sv-cond { flex-basis: auto; }
 </style>
 <div class="layout layout--col layout--top layout--stretch-x">
-  <div class="wv{% if main.map.radar %} wv--radar{% endif %}{% if places.size > 1 %} wv--others{% endif %}">
+  <div class="wv{% if main.map.radar %} wv--radar{% endif %}">
     <div class="wv-top">
       {% render 'now_box', main: main, to: to %}
       {% render 'radar', main: main, model: trmnl.device.model, classes: "wv-radar" %}
     </div>
     {% render 'hour_strip', main: main, to: to, step: 2 %}
-    {% render 'other_places', places: places, main_name: main.name, to: to %}
     {% render 'day_list', main: main, to: to %}
   </div>
 </div>

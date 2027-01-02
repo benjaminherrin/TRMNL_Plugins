@@ -1,5 +1,5 @@
 {%- comment -%}
-Weather: up to 4 places. transform.js makes this data from Open-Meteo and the National Weather Service; for the webhook plugin
+Weather: one place; the webhook plugin has up to 4. transform.js makes this data from Open-Meteo and the National Weather Service; for the webhook plugin
 weather-webhook/weatherkit_sender.py sends the same from Apple's WeatherKit. Variables: places, units (F or C), speed (the
 wind's unit), updated (the time), source (the title bar's credit), credit (the Frame's longer one), problem (why there are no
 places). Each place: name, temp, feels, cond (a word), icon, wind, humidity, uv, hi, lo, hours (the next 12) [{h, f: feels-like, p:
@@ -8,8 +8,7 @@ by: the agency, WeatherKit only}] (temperatures may have decimals: "degrees" bel
 a phone's screen: from: where the wind comes from, gust, dew, pressure in inHg or hPa, trend: rising, falling or steady, uv_max,
 sunrise, sunset; a sender may leave it out) and map (radar, lines: the addresses of the radar and of the same area's county and state lines, in the Frame's size; time; toward:
 which way the rain moves, in degrees from north, left out when there is no telling; toward_by: whose wind says so, WeatherKit only),
-empty where there is no radar. The first place is the one shown, or the one named in the webhook plugin's Place setting; the
-others are listed in the half vertical view, for which transform.js gives them a name, feels, cond, icon and alerts only.
+empty where there is no radar. The first place is the one shown, or the one named in the webhook plugin's Place setting.
 {%- endcomment -%}
 {%- assign has_data = false -%}
 {%- if places and places.size > 0 -%}{%- assign has_data = true -%}{%- endif -%}
@@ -148,7 +147,7 @@ screen's grays, the county and state lines over it, a ring at the place, the rad
 {%- comment -%} The half and quadrant views' parts, in the full view's manner: no outlines, only lines between the parts.
 now_box: the place, the day's high and low (as large as the condition), the icon and the feels-like temperature, the condition
 and the actual temperature, any alert as a black pill (pill: false leaves it to the view). hour_strip: every step-th of the next
-twelve hours. day_list: the week, a row a day. other_places: up to 3 places other than the main one, a row each. {%- endcomment -%}
+twelve hours. day_list: the week, a row a day. {%- endcomment -%}
 {% template sv_style %}
 <style>
   .sv-now { box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 2px; flex: none; }
@@ -179,10 +178,6 @@ twelve hours. day_list: the week, a row a day. other_places: up to 3 places othe
   .sv-day .wx-icon { width: 20px; height: 20px; }
   .screen--lg .sv-day .wx-icon { width: 32px; height: 32px; }
   .sv-day > :nth-child(4) { text-align: right; }
-  /* The other places: the name wider than a day's, the condition (or an alert) cut short. */
-  .sv-others .sv-day { grid-template-columns: minmax(0, 7em) auto minmax(0, 1fr) 3.2em; }
-  .sv-others .sv-day > * { overflow: hidden; text-overflow: ellipsis; }
-  .sv-others .sv-pill { justify-self: start; }
 </style>
 {% endtemplate %}
 
@@ -228,25 +223,6 @@ twelve hours. day_list: the week, a row a day. other_places: up to 3 places othe
   </div>
   {%- endfor -%}
 </div>
-{% endtemplate %}
-
-{% template other_places %}
-{%- if places.size > 1 -%}
-<div class="sv-part sv-days sv-others">
-  {%- assign shown = 0 -%}
-  {%- for place in places -%}
-  {%- if place.name == main_name or shown == 3 -%}{%- continue -%}{%- endif -%}
-  {%- assign shown = shown | plus: 1 -%}
-  {%- assign alert = place.alerts | first -%}
-  <div class="sv-day">
-    <span class="label label--small lg:label--base text--bold">{{ place.name | escape }}</span>
-    {% render 'icon', name: place.icon %}
-    <span class="{% if alert %}sv-pill label label--small{% else %}label label--small lg:label--base{% endif %}">{% if alert %}{{ alert.text | escape }}{% else %}{{ place.cond }}{% endif %}</span>
-    <span class="label label--small lg:label--base text--bold value--tnums">{% render "degrees", value: place.feels, to: to %}</span>
-  </div>
-  {%- endfor -%}
-</div>
-{%- endif -%}
 {% endtemplate %}
 {%- comment -%}
 The X under LaraPaper: the X's rules and the framework's `lg:` classes need the class `screen--lg`, which TRMNL's own servers add
@@ -380,6 +356,16 @@ view fills its height, the next hours' chart taking what is left. The Frame's fu
   /* The conditions stand in the middle between the place's name and the row of wind, humidity, UV and rain. */
   :is(.screen--og_png, .screen--ogv2):not(.screen--portrait) .ws-top--radar .ws-main { flex: 1 1 auto; display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; align-items: center; }
   :is(.screen--og_png, .screen--ogv2):not(.screen--portrait) .ws-top--radar .ws-stats { grid-column: 1 / -1; }
+  /* The X's own full view in landscape (not the Frame's split views, which are wider or taller): a square radar down to the week's
+     line, the next hours under Now to its left. */
+  @container ws (max-width: 1100px) and (max-height: 760px) {
+    .screen--lg:not(.screen--portrait) .ws-grid--radar { display: grid; grid-template-columns: minmax(0, 1fr) 502px; grid-template-rows: auto minmax(0, 1fr) auto; gap: 16px 0; }
+    .screen--lg:not(.screen--portrait) .ws-grid--radar .ws-top--radar { display: contents; }
+    .screen--lg:not(.screen--portrait) .ws-grid--radar .ws-now { grid-column: 1; grid-row: 1; min-height: 241px; }
+    .screen--lg:not(.screen--portrait) .ws-grid--radar .wr { grid-column: 2; grid-row: 1 / span 2; }
+    .screen--lg:not(.screen--portrait) .ws-grid--radar .ws-hours { grid-column: 1; grid-row: 2; padding-right: 28px; }
+    .screen--lg:not(.screen--portrait) .ws-grid--radar .ws-week { grid-column: 1 / -1; grid-row: 3; }
+  }
   /* The X has room for the rain amounts beside a radar only when it is taller than at its regular scale. */
   .screen--lg .ws-layout { container-type: size; container-name: ws; }
   @container ws (max-height: 760px) { .screen--lg .ws-grid--radar .ws-amounts { display: none; } }
