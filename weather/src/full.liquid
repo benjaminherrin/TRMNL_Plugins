@@ -113,7 +113,11 @@ without a radar the hours and the week take its room. No title bar: the credits 
       <line x1="0" x2="{{ wide }}" y1="180" y2="180" stroke="var(--line)" stroke-width="1.5"/>
       {%- for hour in hours -%}{%- assign x = forloop.index0 | times: step | plus: 18 -%}{%- assign y = high | minus: hour.f | times: 54.0 | divided_by: spread | plus: 58 -%}{%- assign bar = hour.p | times: 0.44 -%}{%- assign odd = forloop.index0 | modulo: 2 -%}
         <svg x="{{ x | minus: 13 }}" y="2" width="26" height="26">{% render "icon", name: hour.i %}</svg>
-        {%- if odd == 0 -%}<circle cx="{{ x }}" cy="{{ y }}" r="5" fill="var(--bg)" stroke="{% render "tcolor", value: hour.f, units: units %}" stroke-width="3"/><text x="{{ x }}" y="{{ y | minus: 12 }}" font-size="16" font-weight="650">{% render "degrees", value: hour.f, to: to %}</text>{%- endif -%}
+        {%- if odd == 0 -%}{%- comment -%} The number stays clear of the line, which rises past its side when the next or the last hour is much warmer. {%- endcomment -%}
+        {%- assign top = y | minus: 12 -%}{%- assign after = forloop.index -%}{%- assign before = forloop.index0 | minus: 1 -%}{%- if before < 0 -%}{%- assign before = 0 -%}{%- endif -%}
+        {%- assign near = hours[before].f -%}{%- if hours[after] and hours[after].f > near -%}{%- assign near = hours[after].f -%}{%- endif -%}
+        {%- assign side = near | minus: hour.f | times: 54.0 | divided_by: spread | times: 0.45 -%}{%- assign side = y | minus: side | minus: 6 -%}{%- if side < top -%}{%- assign top = side -%}{%- endif -%}
+        <circle cx="{{ x }}" cy="{{ y }}" r="5" fill="var(--bg)" stroke="{% render "tcolor", value: hour.f, units: units %}" stroke-width="3"/><text x="{{ x }}" y="{{ top }}" font-size="16" font-weight="650">{% render "degrees", value: hour.f, to: to %}</text>{%- endif -%}
         {%- if hour.p > 0 -%}<rect x="{{ x | minus: 11 }}" y="{{ 180 | minus: bar }}" width="22" height="{{ bar }}" rx="3" fill="var(--rain)"/>{%- endif -%}
         {%- if hour.a != "" -%}<text x="{{ x }}" y="194" font-size="12" style="fill: var(--rain)">{{ hour.a | remove: " mm" }}</text>{%- endif -%}
         <text x="{{ x }}" y="210" font-size="14" style="fill: var(--dim)">{{ hour.h }}</text>
